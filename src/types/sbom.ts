@@ -5,9 +5,19 @@ export type SbomPackage = {
   ecosystem: string | null;
 };
 
-export type SbomEdge = {
-  from: string;
-  to: string;
+export type SbomEdge = { from: string; to: string };
+
+export type OutdatedPackage = {
+  name: string;
+  current: string;
+  latest: string;
+};
+
+export type OutdatedSummary = {
+  count: number;
+  checked: number;
+  eligible: number;
+  packages: OutdatedPackage[];
 };
 
 export type SbomSummary = {
@@ -19,6 +29,7 @@ export type SbomSummary = {
   edges: SbomEdge[];
   createdAt: string | null;
   graphTruncated: boolean;
+  outdated: OutdatedSummary | null;
 };
 
 export type SbomResponse =

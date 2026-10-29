@@ -37,7 +37,7 @@ export function ThemeToggle() {
     <button
       type="button"
       onClick={toggle}
-      className="inline-flex h-9 items-center gap-2 rounded-full border border-[var(--sc-border)] bg-[var(--sc-surface)] px-3 text-xs font-medium text-[var(--sc-text)] transition-colors hover:bg-[var(--sc-soft)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0071e3]"
+      className="inline-flex h-9 items-center gap-2 rounded-full border border-(--sc-border) bg-(--sc-surface) px-3 text-xs font-medium text-(--sc-text) transition-colors hover:bg-(--sc-soft) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0071e3]"
       aria-label={theme === "dark" ? "Ativar modo claro" : "Ativar modo escuro"}
       title={theme === "dark" ? "Modo claro" : "Modo escuro"}
     >

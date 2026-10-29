@@ -3,7 +3,7 @@ import { hasSession } from "@/lib/auth";
 import { inspectRepository } from "@/lib/github";
 
 export const dynamic = "force-dynamic";
-const MAX_REPOSITORIES = 12;
+const MAX_REPOSITORIES = 100;
 
 export async function POST(request: Request) {
   if (!(await hasSession())) return NextResponse.json({ error: "Não autorizado." }, { status: 401 });

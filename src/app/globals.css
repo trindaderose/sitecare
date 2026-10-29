@@ -183,3 +183,14 @@ html[data-theme="dark"] .sc-btn--destructive:hover:not(:disabled) { background:#
 
 /* Colored action buttons use shadcn-style badge surfaces in both themes. */
 .sc-btn[data-variant="blue"], .sc-btn[data-variant="green"], .sc-btn[data-variant="sky"], .sc-btn[data-variant="purple"], .sc-btn[data-variant="red"] { border-color: transparent; }
+
+/* shadcn custom-color badges: softly tinted surfaces and vivid foregrounds. */
+.sc-badge-critical { background: #ff2b3a1a; color: #c91829; }
+.sc-badge-high { background: #ff682c1c; color: #b9440c; }
+.sc-badge-medium { background: #ffb82927; color: #845600; }
+.sc-badge-low { background: #beff5033; color: #426c00; }
+.sc-badge-unknown { background: var(--sc-soft); color: var(--sc-muted); }
+html[data-theme="dark"] .sc-badge-critical { background: #ff2b3a24; color: #ff2b3a; }
+html[data-theme="dark"] .sc-badge-high { background: #ff682c24; color: #ff682c; }
+html[data-theme="dark"] .sc-badge-medium { background: #ffb82924; color: #ffb829; }
+html[data-theme="dark"] .sc-badge-low { background: #beff5020; color: #beff50; }

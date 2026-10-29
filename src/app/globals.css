@@ -74,7 +74,6 @@ a { text-decoration: none; }
   color: var(--sc-text);
   letter-spacing: -0.015em;
 }
-.sitecare-apple button:not([aria-label]),
 .sitecare-apple select,
 .sitecare-apple input:not([type="checkbox"]):not([type="file"]) {
   border-radius: 9999px;
@@ -161,3 +160,22 @@ html[data-theme="dark"] select option { color: var(--sc-text); background: var(-
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
 }
+
+/* shadcn-style variants: a soft destructive pill matching the reference. */
+.sc-btn { cursor:pointer; color:var(--sc-text); border:1px solid transparent; }
+.sc-btn:focus-visible { outline:2px solid var(--sc-blue); outline-offset:2px; }
+.sc-btn:disabled { cursor:not-allowed; }
+.sc-btn--default { background:var(--sc-blue-button); color:#ffffff; }
+.sc-btn--default:hover:not(:disabled) { filter:brightness(1.1); }
+.sc-btn--secondary { background:var(--sc-soft); color:var(--sc-text); }
+.sc-btn--secondary:hover:not(:disabled) { background:var(--sc-hover); }
+.sc-btn--outline { background:var(--sc-surface); color:var(--sc-text); border-color:var(--sc-border); }
+.sc-btn--outline:hover:not(:disabled) { background:var(--sc-soft); }
+.sc-btn--ghost { background:transparent; color:var(--sc-text); }
+.sc-btn--ghost:hover:not(:disabled) { background:var(--sc-soft); }
+.sc-btn--link { background:transparent; color:var(--sc-blue); text-underline-offset:4px; }
+.sc-btn--link:hover:not(:disabled) { text-decoration:underline; }
+.sc-btn--destructive { background:rgba(255,43,58,.16); color:#ef3345; }
+.sc-btn--destructive:hover:not(:disabled) { background:rgba(255,43,58,.24); }
+html[data-theme="dark"] .sc-btn--destructive { background:#37191d; color:#ff4656; }
+html[data-theme="dark"] .sc-btn--destructive:hover:not(:disabled) { background:#452024; }

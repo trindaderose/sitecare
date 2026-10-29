@@ -57,8 +57,8 @@ function RepoAvatar({ name }: { name: string }) {
 
 function StatusCell({ insight }: { insight?: RepositoryInsight }) {
   if (!insight) return <Badge variant="muted">Aguardando</Badge>;
-  if (insight.alerts === null || insight.workflow.state === "unknown") return <Badge variant="warning">Dados parciais</Badge>;
-  if (insight.workflow.state === "failure" || insight.alerts > 0) return <Badge variant="danger">Atenção</Badge>;
+  if (insight.workflow.state === "failure" || (insight.alerts !== null && insight.alerts > 0)) return <Badge variant="danger">Atenção</Badge>;
+  if (insight.security.state !== "available" || insight.workflow.state === "unknown") return <Badge variant="warning">Verificar acesso</Badge>;
   if (insight.workflow.state === "pending") return <Badge variant="warning">Em execução</Badge>;
   if (insight.truncatedAlerts) return <Badge variant="warning">Mais alertas</Badge>;
   return <Badge variant="success">Sem alertas</Badge>;
@@ -143,6 +143,7 @@ export function Dashboard() {
     setInsights([]);
     setCheckedAt(null);
     setInspectionError("");
+    void refresh(repositories, next);
   }
 
   async function logout() {
@@ -162,15 +163,21 @@ export function Dashboard() {
     let failures = 0;
     let succeeded = 0;
     let unknown = 0;
+    let securityUnavailable = 0;
+    let workflowUnavailable = 0;
+    let withoutWorkflows = 0;
     for (const repo of selectedRepos) {
       const insight = insightMap.get(repo.fullName);
       if (!insight) { unknown += 1; continue; }
       if (insight.alerts !== null) { alertCount += insight.alerts; alertSources += 1; }
+      if (insight.security.state !== "available") securityUnavailable += 1;
+      if (insight.workflow.state === "unknown") workflowUnavailable += 1;
+      if (insight.workflow.state === "none") withoutWorkflows += 1;
       if (insight.workflow.state === "failure") failures += 1;
       if (insight.workflow.state === "success") succeeded += 1;
       if (insight.alerts === null || insight.workflow.state === "unknown") unknown += 1;
     }
-    return { alertCount, alertSources, failures, succeeded, unknown };
+    return { alertCount, alertSources, failures, succeeded, unknown, securityUnavailable, workflowUnavailable, withoutWorkflows };
   }, [selectedRepos, insightMap]);
 
   const incomplete = selectedRepos.some((repo) => !insightMap.has(repo.fullName));
@@ -255,8 +262,8 @@ export function Dashboard() {
               {[
                 { title: "Projetos monitorados", value: selectedRepos.length.toString(), hint: "de " + repositories.length + " disponíveis", icon: GitBranch, alert: false },
                 { title: "Alertas de segurança", value: incomplete || stats.alertSources < selectedRepos.length ? stats.alertCount + "*" : String(stats.alertCount), hint: "em " + stats.alertSources + " projeto(s) verificados", icon: ShieldAlert, alert: stats.alertCount > 0 },
-                { title: "Builds com falha", value: incomplete ? stats.failures + "*" : String(stats.failures), hint: "última execução da branch principal", icon: Activity, alert: stats.failures > 0 },
-                { title: "Dados incompletos", value: String(stats.unknown), hint: "permissões ou verificações pendentes", icon: CircleHelp, alert: stats.unknown > 0 },
+                { title: "Builds com falha", value: stats.workflowUnavailable || incomplete ? stats.failures + "*" : String(stats.failures), hint: "execuções do GitHub Actions", icon: Activity, alert: stats.failures > 0 },
+                { title: "Verificações pendentes", value: String(stats.unknown), hint: "dados não acessíveis ou não consultados", icon: CircleHelp, alert: stats.unknown > 0 },
               ].map(({ title, value, hint, icon: Icon, alert }) => (
                 <Card key={title}>
                   <CardContent className="pt-5">
@@ -267,7 +274,7 @@ export function Dashboard() {
                 </Card>
               ))}
             </div>
-            {selectedRepos.length > 0 && stats.alertSources < selectedRepos.length && <p className="-mt-5 text-xs text-[#9a8261]">* Contagem parcial: o GitHub não forneceu todos os dados. Nenhum alerta indisponível é considerado como zero.</p>}
+            {selectedRepos.length > 0 && stats.alertSources < selectedRepos.length && <p className="-mt-5 text-xs text-[#9a8261]">* Contagem parcial: confira se Dependabot alerts está habilitado e se seu token tem a permissão de leitura. Ausência de acesso não significa ausência de vulnerabilidades.</p>}
             <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_300px]">
               <section className="min-w-0 space-y-4">
                 <div className="flex items-center justify-between"><h2 className="text-base font-semibold tracking-tight text-[#2a4235]">Projetos em acompanhamento</h2><button onClick={() => setTab("repositories")} className="flex cursor-pointer items-center gap-1 text-xs font-medium text-[#4c765c] hover:underline">Gerenciar <ArrowRight className="size-3" /></button></div>
@@ -280,6 +287,8 @@ export function Dashboard() {
                     <div className="flex items-center gap-3"><Symbol><CheckCircle2 className="size-4" /></Symbol><div><p className="text-sm font-medium text-[#3d5446]">{stats.succeeded} build(s) com sucesso</p><p className="mt-1 text-xs text-[#9aa79d]">Última execução consultada</p></div></div>
                     <div className="h-px bg-[#edf1ee]" />
                     <div className="flex items-center gap-3"><Symbol danger={stats.failures > 0}><AlertCircle className="size-4" /></Symbol><div><p className="text-sm font-medium text-[#3d5446]">{stats.failures} build(s) com falha</p><p className="mt-1 text-xs text-[#9aa79d]">Necessitam revisão</p></div></div>
+                    <div className="h-px bg-[#edf1ee]" />
+                    <div className="flex items-center gap-3"><Symbol><CircleHelp className="size-4" /></Symbol><div><p className="text-sm font-medium text-[#3d5446]">{stats.withoutWorkflows} projeto(s) sem execuções</p><p className="mt-1 text-xs text-[#9aa79d]">GitHub Actions não registra deploys externos automaticamente</p></div></div>
                     <div className="h-px bg-[#edf1ee]" />
                     <div className="flex items-center gap-3"><Symbol><Clock3 className="size-4" /></Symbol><div><p className="text-sm font-medium text-[#3d5446]">Última verificação</p><p className="mt-1 text-xs text-[#9aa79d]">{checkedAt ? formatDate(checkedAt) : "Ainda não realizada"}</p></div></div>
                   </CardContent>
@@ -366,7 +375,7 @@ function RepositoryTable({
               </tr>
               {isExpanded && <tr className="border-b border-[#edf1ee] bg-[#f8faf8]"><td colSpan={mode === "repositories" ? 6 : 5} className="px-5 py-5"><div className="grid gap-5 md:grid-cols-2">
                 <div><p className="text-xs font-semibold text-[#39503f]">Atividade</p><p className="mt-3 text-xs text-[#829083]">Último commit: {insight ? formatDate(insight.latestCommitAt) : "Não verificado"}</p><p className="mt-2 break-words text-xs text-[#596b5d]">{insight?.latestCommitMessage ?? "Mensagem não disponível"}</p><p className="mt-3 text-xs text-[#829083]">Branch: {repo.defaultBranch}</p>{insight?.workflow.url && <a className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-[#4b785b] hover:underline" href={insight.workflow.url} target="_blank" rel="noreferrer">Abrir workflow <ArrowUpRight className="size-3" /></a>}</div>
-                <div><p className="text-xs font-semibold text-[#39503f]">Segurança</p><p className="mt-3 text-xs text-[#829083]">{insight?.alerts === null || !insight ? "Alertas indisponíveis" : (insight.truncatedAlerts ? "Pelo menos " : "") + insight.alerts + " alerta(s) aberto(s)"}</p>{insight?.topAlerts.map((alert) => <a href={alert.url} target="_blank" rel="noreferrer" key={alert.number} className="mt-2 flex items-start gap-2 text-xs text-[#687968] hover:underline"><span className="font-semibold uppercase text-[#a2603e]">{alert.severity}</span><span>{alert.packageName}: {alert.summary}</span></a>)}{insight?.errors.map((message) => <p key={message} className="mt-2 text-xs text-[#af7550]">{message}</p>)}</div>
+                <div><p className="text-xs font-semibold text-[#39503f]">Segurança</p><p className="mt-3 text-xs text-[#829083]">{insight?.alerts === null || !insight ? "Alertas indisponíveis" : (insight.truncatedAlerts ? "Pelo menos " : "") + insight.alerts + " alerta(s) aberto(s)"}</p>{insight?.topAlerts.map((alert) => <a href={alert.url} target="_blank" rel="noreferrer" key={alert.number} className="mt-2 flex items-start gap-2 text-xs text-[#687968] hover:underline"><span className="font-semibold uppercase text-[#a2603e]">{alert.severity}</span><span>{alert.packageName}: {alert.summary}</span></a>)}{insight?.errors.map((message) => <p key={message} className="mt-2 text-xs text-[#af7550]">{message}</p>)}{insight?.security.state === "access_required" && <a href={"https://github.com/" + repo.fullName + "/settings/security_analysis"} target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-[#4b785b] hover:underline">Conferir segurança no GitHub <ExternalLink className="size-3" /></a>}</div>
               </div></td></tr>}
             </Fragment>;
           })}

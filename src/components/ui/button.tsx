@@ -7,7 +7,12 @@ export type ButtonVariant =
   | "destructive"
   | "outline"
   | "ghost"
-  | "link";
+  | "link"
+  | "blue"
+  | "green"
+  | "sky"
+  | "purple"
+  | "red";
 
 export type ButtonSize =
   | "default"
@@ -25,6 +30,7 @@ type ButtonVariantOptions = {
   className?: string;
 };
 
+// Badge-style colors follow the shadcn custom-colors example.
 const variantClasses: Record<ButtonVariant, string> = {
   default: "sc-btn--default",
   secondary: "sc-btn--secondary",
@@ -32,6 +38,11 @@ const variantClasses: Record<ButtonVariant, string> = {
   outline: "sc-btn--outline",
   ghost: "sc-btn--ghost",
   link: "sc-btn--link",
+  blue: "bg-blue-50 text-blue-700 hover:bg-blue-100 dark:bg-blue-950 dark:text-blue-300 dark:hover:bg-blue-900",
+  green: "bg-green-50 text-green-700 hover:bg-green-100 dark:bg-green-950 dark:text-green-300 dark:hover:bg-green-900",
+  sky: "bg-sky-50 text-sky-700 hover:bg-sky-100 dark:bg-sky-950 dark:text-sky-300 dark:hover:bg-sky-900",
+  purple: "bg-purple-50 text-purple-700 hover:bg-purple-100 dark:bg-purple-950 dark:text-purple-300 dark:hover:bg-purple-900",
+  red: "bg-red-50 text-red-700 hover:bg-red-100 dark:bg-red-950 dark:text-red-300 dark:hover:bg-red-900",
 };
 
 const sizeClasses: Record<ButtonSize, string> = {
@@ -56,7 +67,7 @@ export function buttonVariants({
   className,
 }: ButtonVariantOptions = {}): string {
   return cn(
-    "sc-btn inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl text-xs font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+    "sc-btn inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg text-xs font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",
     variantClasses[variant],
     sizeClasses[size],
     className,

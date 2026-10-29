@@ -1,388 +1,290 @@
 "use client";
-import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  Activity, AlertCircle, ArrowRight, ArrowUpRight,
-  CheckCircle2, ChevronDown, CircleHelp, Clock3, ExternalLink,
-  GitBranch, Github, LayoutDashboard, LoaderCircle, LockKeyhole,
-  LogOut, Menu, RefreshCw, Search, Settings2, Shield, ShieldAlert,
-  ShieldCheck, SlidersHorizontal, X,
+  Activity, AlertTriangle, ArrowUpRight, Check, ChevronDown, CircleHelp,
+  GitBranch, Github, LoaderCircle, LogOut, RefreshCw, Search, ShieldCheck, X,
 } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { formatDate, relativeDate } from "@/lib/utils";
-import type { OverviewResponse, RepositoriesResponse, Repository, RepositoryInsight, WorkflowState } from "@/types/github";
+import type { Repository, RepositoryInsight, RepositoriesResponse, OverviewResponse } from "@/types/github";
+import type { SbomResponse, SbomSummary } from "@/types/sbom";
 
-type Tab = "overview" | "repositories" | "settings";
-const STORAGE_KEY = "sitecare:selected-repositories:v1";
-const MAX_REPOS = 12;
+type ScanState = { status: "idle" | "pending" | "ready" | "error"; reportId?: string; summary?: SbomSummary; message?: string; scannedAt?: string };
+type Filter = "all" | "attention" | "healthy" | "unavailable";
+const STORAGE = "sitecare:selected-repositories:v1";
+const LIMIT = 12;
 
-async function getJson<T>(url: string, options?: RequestInit): Promise<T> {
-  const response = await fetch(url, { cache: "no-store", ...options });
-  const body: unknown = await response.json();
+async function readJson<T>(url: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(url, { cache: "no-store", ...init });
+  const result: unknown = await response.json();
   if (!response.ok) {
-    const message = typeof body === "object" && body !== null && "error" in body && typeof body.error === "string"
-      ? body.error : "Não foi possível concluir a requisição.";
-    throw new Error(message);
+    const error = typeof result === "object" && result !== null && "error" in result && typeof result.error === "string"
+      ? result.error : "Erro ao consultar a API.";
+    throw new Error(error);
   }
-  return body as T;
+  return result as T;
+}
+function posted(body: object): RequestInit {
+  return { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
+}
+function date(value: string | undefined | null): string {
+  if (!value) return "Nunca";
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? "Indisponível" : parsed.toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
+}
+function securityStatus(insight: RepositoryInsight | undefined): "attention" | "healthy" | "unavailable" {
+  if (!insight || insight.alerts === null || insight.truncatedAlerts) return "unavailable";
+  return insight.alerts > 0 ? "attention" : "healthy";
+}
+function score(insight: RepositoryInsight | undefined): number | null {
+  if (!insight || insight.alerts === null || insight.truncatedAlerts) return null;
+  return Math.max(0, 100 - insight.critical * 25 - insight.high * 10 - insight.medium * 3 - insight.low);
 }
 
-function workflowLabel(state: WorkflowState): string {
-  switch (state) {
-    case "success": return "Sucesso";
-    case "failure": return "Falhou";
-    case "pending": return "Em execução";
-    case "neutral": return "Finalizado";
-    case "none": return "Sem workflows";
-    default: return "Indisponível";
-  }
-}
-
-function workflowVariant(state: WorkflowState): "success" | "danger" | "warning" | "muted" {
-  if (state === "success") return "success";
-  if (state === "failure") return "danger";
-  if (state === "pending") return "warning";
-  return "muted";
-}
-
-function Symbol({ children, danger = false }: { children: React.ReactNode; danger?: boolean }) {
-  return <span className={"flex size-9 shrink-0 items-center justify-center rounded-xl " + (danger ? "bg-[#fff0eb] text-[#b05a3c]" : "bg-[#edf4ee] text-[#487660]")}>{children}</span>;
-}
-
-function RepoAvatar({ name }: { name: string }) {
-  return <div className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-[#e6ece8] bg-[#f2f6f2] text-xs font-bold uppercase text-[#4b6b5a]">{name.slice(0, 2)}</div>;
-}
-
-function StatusCell({ insight }: { insight?: RepositoryInsight }) {
-  if (!insight) return <Badge variant="muted">Aguardando</Badge>;
-  if (insight.workflow.state === "failure" || (insight.alerts !== null && insight.alerts > 0)) return <Badge variant="danger">Atenção</Badge>;
-  if (insight.security.state !== "available" || insight.workflow.state === "unknown") return <Badge variant="warning">Verificar acesso</Badge>;
-  if (insight.workflow.state === "pending") return <Badge variant="warning">Em execução</Badge>;
-  if (insight.truncatedAlerts) return <Badge variant="warning">Mais alertas</Badge>;
-  return <Badge variant="success">Sem alertas</Badge>;
-}
-
-export function Dashboard() {
-  const [tab, setTab] = useState<Tab>("overview");
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [repositories, setRepositories] = useState<Repository[]>([]);
-  const [viewer, setViewer] = useState("");
-  const [selected, setSelected] = useState<string[]>([]);
-  const [insights, setInsights] = useState<RepositoryInsight[]>([]);
-  const [checkedAt, setCheckedAt] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [checking, setChecking] = useState(false);
-  const [error, setError] = useState("");
-  const [inspectionError, setInspectionError] = useState("");
-  const [query, setQuery] = useState("");
-  const [onlySelected, setOnlySelected] = useState(false);
-  const [expanded, setExpanded] = useState<string | null>(null);
-
-  const refresh = useCallback(async (repos: Repository[], names: string[]) => {
-    const chosen = repos.filter((repo) => names.includes(repo.fullName)).slice(0, MAX_REPOS);
-    if (chosen.length === 0) {
-      setInsights([]);
-      setCheckedAt(null);
-      setInspectionError("");
-      return;
-    }
-    setChecking(true);
-    setInspectionError("");
-    try {
-      const data = await getJson<OverviewResponse>("/api/github/overview", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ repositories: chosen.map(({ fullName, defaultBranch }) => ({ fullName, defaultBranch })) }),
-      });
-      setInsights(data.inspections);
-      setCheckedAt(data.checkedAt);
-    } catch (failure) {
-      setInspectionError(failure instanceof Error ? failure.message : "Erro ao atualizar verificações.");
-    } finally {
-      setChecking(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    let active = true;
-    async function load() {
-      try {
-        const data = await getJson<RepositoriesResponse>("/api/github/repositories");
-        if (!active) return;
-        setRepositories(data.repositories);
-        setViewer(data.viewer);
-        let stored: unknown = null;
-        try { stored = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null") as unknown; } catch { stored = null; }
-        const saved = Array.isArray(stored)
-          ? stored.filter((value): value is string => typeof value === "string").slice(0, MAX_REPOS)
-          : [];
-        const available = new Set(data.repositories.map((repo) => repo.fullName));
-        const initial = saved.filter((name) => available.has(name));
-        const effective = initial.length ? initial : data.repositories.slice(0, 5).map((repo) => repo.fullName);
-        setSelected(effective);
-        await refresh(data.repositories, effective);
-      } catch (failure) {
-        if (active) setError(failure instanceof Error ? failure.message : "Erro ao carregar repositórios.");
-      } finally {
-        if (active) setLoading(false);
-      }
-    }
-    void load();
-    return () => { active = false; };
-  }, [refresh]);
-
-  function toggleRepository(name: string) {
-    const next = selected.includes(name)
-      ? selected.filter((value) => value !== name)
-      : selected.length < MAX_REPOS ? [...selected, name] : selected;
-    if (next === selected) return;
-    setSelected(next);
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-    setInsights([]);
-    setCheckedAt(null);
-    setInspectionError("");
-    void refresh(repositories, next);
-  }
-
-  async function logout() {
-    try { await fetch("/api/auth/logout", { method: "POST" }); }
-    finally { window.location.assign("/login"); }
-  }
-
-  const selectedRepos = useMemo(() => repositories.filter((repo) => selected.includes(repo.fullName)), [repositories, selected]);
-  const insightMap = useMemo(() => new Map(insights.map((insight) => [insight.fullName, insight])), [insights]);
-  const displayed = useMemo(() => (tab === "overview" ? selectedRepos : repositories)
-    .filter((repo) => (!onlySelected || selected.includes(repo.fullName)) && (repo.fullName.toLowerCase().includes(query.toLowerCase()) || (repo.description ?? "").toLowerCase().includes(query.toLowerCase()))),
-  [tab, selectedRepos, repositories, onlySelected, selected, query]);
-
-  const stats = useMemo(() => {
-    let alertCount = 0;
-    let alertSources = 0;
-    let failures = 0;
-    let succeeded = 0;
-    let unknown = 0;
-    let securityUnavailable = 0;
-    let workflowUnavailable = 0;
-    let withoutWorkflows = 0;
-    for (const repo of selectedRepos) {
-      const insight = insightMap.get(repo.fullName);
-      if (!insight) { unknown += 1; continue; }
-      if (insight.alerts !== null) { alertCount += insight.alerts; alertSources += 1; }
-      if (insight.security.state !== "available") securityUnavailable += 1;
-      if (insight.workflow.state === "unknown") workflowUnavailable += 1;
-      if (insight.workflow.state === "none") withoutWorkflows += 1;
-      if (insight.workflow.state === "failure") failures += 1;
-      if (insight.workflow.state === "success") succeeded += 1;
-      if (insight.alerts === null || insight.workflow.state === "unknown") unknown += 1;
-    }
-    return { alertCount, alertSources, failures, succeeded, unknown, securityUnavailable, workflowUnavailable, withoutWorkflows };
-  }, [selectedRepos, insightMap]);
-
-  const incomplete = selectedRepos.some((repo) => !insightMap.has(repo.fullName));
-
+function Graph({ summary }: { summary: SbomSummary }) {
+  const packages = summary.packages.slice(0, 18);
+  const byId = new Map(packages.map((pkg) => [pkg.id, pkg]));
+  const nodes = packages.map((pkg, index) => {
+    const angle = (index / Math.max(1, packages.length)) * Math.PI * 2;
+    const radius = packages.length < 8 ? 105 : 133;
+    return { ...pkg, x: 185 + Math.cos(angle) * radius, y: 160 + Math.sin(angle) * radius };
+  });
+  const indexed = new Map(nodes.map((node) => [node.id, node]));
+  const edges = summary.edges.filter((edge) => indexed.has(edge.from) && indexed.has(edge.to));
   return (
-    <div className="min-h-screen bg-[#f8faf8] text-[#273a32] lg:flex">
-      {menuOpen && <button aria-label="Fechar menu" onClick={() => setMenuOpen(false)} className="fixed inset-0 z-30 bg-black/25 lg:hidden" />}
-      <aside className={"fixed inset-y-0 left-0 z-40 flex w-[245px] flex-col border-r border-[#e7ece9] bg-white px-4 py-6 transition-transform lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 " + (menuOpen ? "translate-x-0" : "-translate-x-full")}>
-        <div className="mb-11 flex items-center gap-2 px-3">
-          <span className="flex size-9 items-center justify-center rounded-xl bg-[#19372e] text-white"><ShieldCheck className="size-5" /></span>
-          <span className="text-xl font-bold tracking-[-0.06em] text-[#1b3b2c]">sitecare<span className="text-[#85a797]">.</span></span>
-          <button className="ml-auto lg:hidden" onClick={() => setMenuOpen(false)} aria-label="Fechar menu"><X className="size-5" /></button>
-        </div>
-        <div className="mb-3 px-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-[#a3aea6]">Workspace</div>
-        <nav className="space-y-1" aria-label="Navegação principal">
-          {[
-            { key: "overview" as const, label: "Visão geral", icon: LayoutDashboard },
-            { key: "repositories" as const, label: "Repositórios", icon: GitBranch },
-            { key: "settings" as const, label: "Configurações", icon: Settings2 },
-          ].map(({ key, label, icon: Icon }) => (
-            <button key={key} onClick={() => { setTab(key); setMenuOpen(false); setQuery(""); setOnlySelected(false); }}
-              className={"flex h-10 w-full cursor-pointer items-center gap-3 rounded-lg px-3 text-left text-sm transition-colors " + (tab === key ? "bg-[#edf4ef] font-semibold text-[#2a5540]" : "text-[#718078] hover:bg-[#f4f7f5]")}>
-              <Icon className="size-4" /><span>{label}</span>
-              {key === "repositories" && <span className="ml-auto text-xs text-[#a2afa7]">{repositories.length}</span>}
-            </button>
-          ))}
-        </nav>
-        <div className="mt-10 px-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-[#a3aea6]">Status</div>
-        <div className="mt-4 flex items-center gap-2 px-3 text-xs text-[#75857b]">
-          <span className={"size-2 rounded-full " + (error ? "bg-[#d78f62]" : "bg-[#75b08c]")} />
-          {error ? "Conexão indisponível" : "GitHub conectado"}
-        </div>
-        <div className="mt-auto rounded-xl border border-[#e8eeea] bg-[#f7faf7] p-3">
-          <div className="flex items-center gap-3">
-            <RepoAvatar name={viewer || "GH"} />
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-xs font-semibold text-[#2c4738]">{viewer || "GitHub"}</p>
-              <p className="text-[11px] text-[#94a297]">Workspace privado</p>
-            </div>
-            <ChevronDown className="size-4 text-[#8f9c93]" />
-          </div>
-          <button onClick={() => void logout()} className="mt-3 flex w-full cursor-pointer items-center gap-2 border-t border-[#e2e9e3] pt-3 text-xs text-[#76897c] hover:text-[#b84343]">
-            <LogOut className="size-3.5" /> Sair do painel
-          </button>
-        </div>
-      </aside>
-
-      <div className="min-w-0 flex-1">
-        <header className="flex h-[74px] items-center justify-between border-b border-[#e8eee9] bg-white px-5 sm:px-9">
-          <div className="flex items-center gap-3 text-xs text-[#89998e]">
-            <button aria-label="Abrir menu" onClick={() => setMenuOpen(true)} className="lg:hidden"><Menu className="size-5" /></button>
-            Workspace <span className="text-[#c2ccc4]">/</span>
-            <span className="font-medium text-[#364e40]">{tab === "overview" ? "Visão geral" : tab === "repositories" ? "Repositórios" : "Configurações"}</span>
-          </div>
-          <div className="flex items-center gap-3">
-            <span className="hidden items-center gap-2 text-xs text-[#91a095] sm:inline-flex"><span className="size-1.5 rounded-full bg-[#79b08b]" /> MVP privado</span>
-            <a href="https://github.com" target="_blank" rel="noreferrer" aria-label="Abrir GitHub" className="rounded-lg border border-[#e9eeeb] p-2 text-[#627568] hover:bg-[#f6faf7]"><Github className="size-4" /></a>
-          </div>
-        </header>
-        <main className="mx-auto max-w-[1440px] space-y-8 px-5 py-9 sm:px-9 lg:py-11">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div>
-              <p className="mb-2 text-xs font-semibold uppercase tracking-[0.16em] text-[#85a394]">SiteCare / Monitoramento</p>
-              <h1 className="text-[31px] font-semibold tracking-[-0.055em] text-[#203b2d] sm:text-[36px]">
-                {tab === "overview" ? "Visão geral" : tab === "repositories" ? "Seus repositórios" : "Configurações"}
-              </h1>
-              <p className="mt-2 text-sm text-[#8b998e]">
-                {tab === "overview" ? "Acompanhe a saúde e a atividade dos seus projetos." : tab === "repositories" ? "Selecione os projetos que deseja monitorar." : "Informações da integração e limites do MVP."}
-              </p>
-            </div>
-            {tab !== "settings" && <Button variant="outline" disabled={checking || loading || selectedRepos.length === 0}
-              onClick={() => void refresh(repositories, selected)}>
-              {checking ? <LoaderCircle className="size-4 animate-spin" /> : <RefreshCw className="size-4" />} {checking ? "Verificando" : "Atualizar"}
-            </Button>}
-          </div>
-
-          {error && <div role="alert" className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-[#a33d3d]"><AlertCircle className="mt-0.5 size-4 shrink-0" />{error}</div>}
-          {inspectionError && <div role="alert" className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-[#93651b]"><AlertCircle className="mt-0.5 size-4 shrink-0" />{inspectionError}</div>}
-
-          {tab === "overview" && <>
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-              {[
-                { title: "Projetos monitorados", value: selectedRepos.length.toString(), hint: "de " + repositories.length + " disponíveis", icon: GitBranch, alert: false },
-                { title: "Alertas de segurança", value: incomplete || stats.alertSources < selectedRepos.length ? stats.alertCount + "*" : String(stats.alertCount), hint: "em " + stats.alertSources + " projeto(s) verificados", icon: ShieldAlert, alert: stats.alertCount > 0 },
-                { title: "Builds com falha", value: stats.workflowUnavailable || incomplete ? stats.failures + "*" : String(stats.failures), hint: "execuções do GitHub Actions", icon: Activity, alert: stats.failures > 0 },
-                { title: "Verificações pendentes", value: String(stats.unknown), hint: "dados não acessíveis ou não consultados", icon: CircleHelp, alert: stats.unknown > 0 },
-              ].map(({ title, value, hint, icon: Icon, alert }) => (
-                <Card key={title}>
-                  <CardContent className="pt-5">
-                    <div className="flex items-start justify-between"><span className="text-xs font-medium text-[#819087]">{title}</span><Symbol danger={alert}><Icon className="size-4" /></Symbol></div>
-                    <div className="mt-4 text-[36px] font-semibold tracking-[-0.06em] text-[#233f31]">{loading ? "…" : value}</div>
-                    <p className="mt-1 text-xs text-[#a0aba3]">{hint}</p>
-                  </CardContent>
-                </Card>
-              ))}
-            </div>
-            {selectedRepos.length > 0 && stats.alertSources < selectedRepos.length && <p className="-mt-5 text-xs text-[#9a8261]">* Contagem parcial: confira se Dependabot alerts está habilitado e se seu token tem a permissão de leitura. Ausência de acesso não significa ausência de vulnerabilidades.</p>}
-            <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_300px]">
-              <section className="min-w-0 space-y-4">
-                <div className="flex items-center justify-between"><h2 className="text-base font-semibold tracking-tight text-[#2a4235]">Projetos em acompanhamento</h2><button onClick={() => setTab("repositories")} className="flex cursor-pointer items-center gap-1 text-xs font-medium text-[#4c765c] hover:underline">Gerenciar <ArrowRight className="size-3" /></button></div>
-                <RepositoryTable repositories={displayed} insights={insightMap} selected={selected} onToggle={toggleRepository} expanded={expanded} onExpand={setExpanded} mode="overview" loading={loading || checking && insights.length === 0} />
-              </section>
-              <section className="space-y-4">
-                <h2 className="text-base font-semibold tracking-tight text-[#2a4235]">Resumo da operação</h2>
-                <Card>
-                  <CardContent className="space-y-5 pt-5">
-                    <div className="flex items-center gap-3"><Symbol><CheckCircle2 className="size-4" /></Symbol><div><p className="text-sm font-medium text-[#3d5446]">{stats.succeeded} build(s) com sucesso</p><p className="mt-1 text-xs text-[#9aa79d]">Última execução consultada</p></div></div>
-                    <div className="h-px bg-[#edf1ee]" />
-                    <div className="flex items-center gap-3"><Symbol danger={stats.failures > 0}><AlertCircle className="size-4" /></Symbol><div><p className="text-sm font-medium text-[#3d5446]">{stats.failures} build(s) com falha</p><p className="mt-1 text-xs text-[#9aa79d]">Necessitam revisão</p></div></div>
-                    <div className="h-px bg-[#edf1ee]" />
-                    <div className="flex items-center gap-3"><Symbol><CircleHelp className="size-4" /></Symbol><div><p className="text-sm font-medium text-[#3d5446]">{stats.withoutWorkflows} projeto(s) sem execuções</p><p className="mt-1 text-xs text-[#9aa79d]">GitHub Actions não registra deploys externos automaticamente</p></div></div>
-                    <div className="h-px bg-[#edf1ee]" />
-                    <div className="flex items-center gap-3"><Symbol><Clock3 className="size-4" /></Symbol><div><p className="text-sm font-medium text-[#3d5446]">Última verificação</p><p className="mt-1 text-xs text-[#9aa79d]">{checkedAt ? formatDate(checkedAt) : "Ainda não realizada"}</p></div></div>
-                  </CardContent>
-                </Card>
-                <div className="rounded-2xl border border-[#dbe9df] bg-[#eff6f0] p-5">
-                  <Shield className="mb-3 size-5 text-[#53816a]" />
-                  <h3 className="text-sm font-semibold text-[#34533e]">Monitoramento sob demanda</h3>
-                  <p className="mt-2 text-xs leading-6 text-[#779180]">Os dados são consultados ao abrir o painel ou clicar em Atualizar. Para verificações automáticas será necessário configurar agendamento e persistência.</p>
-                </div>
-              </section>
-            </div>
-          </>}
-
-          {tab === "repositories" && <>
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#e6ece8] bg-white p-4">
-              <div className="relative w-full max-w-sm"><Search className="absolute left-3 top-3 size-4 text-[#9eaca2]" /><Input className="pl-10" placeholder="Buscar repositórios..." value={query} onChange={(event) => setQuery(event.target.value)} /></div>
-              <button onClick={() => setOnlySelected(!onlySelected)} className={"inline-flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-xs " + (onlySelected ? "border-[#b5ccbc] bg-[#eaf4ed] text-[#416a4c]" : "border-[#e5ebe6] text-[#708177]")}><SlidersHorizontal className="size-3.5" /> {onlySelected ? "Exibindo selecionados" : "Todos os repositórios"}</button>
-            </div>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-sm text-[#74857a]">{selected.length} de {MAX_REPOS} projetos selecionados</p>
-              <p className="text-xs text-[#9aa89f]">A seleção é salva neste navegador</p>
-            </div>
-            <RepositoryTable repositories={displayed} insights={insightMap} selected={selected} onToggle={toggleRepository} expanded={expanded} onExpand={setExpanded} mode="repositories" loading={loading} />
-            <p className="text-xs text-[#9aa89f]">A listagem é limitada aos 100 primeiros repositórios retornados pelo GitHub. O MVP não pagina resultados.</p>
-          </>}
-
-          {tab === "settings" && <div className="grid max-w-3xl gap-5">
-            <Card><CardHeader><CardTitle>Integração GitHub</CardTitle></CardHeader><CardContent className="mt-4 space-y-4">
-              <div className="flex items-center justify-between border-b border-[#edf1ee] pb-4 text-sm"><span className="text-[#87958b]">Conta conectada</span><span className="font-semibold">{viewer || "Não carregada"}</span></div>
-              <div className="flex items-center justify-between border-b border-[#edf1ee] pb-4 text-sm"><span className="text-[#87958b]">Autenticação GitHub</span><Badge variant="default">Token no servidor</Badge></div>
-              <div className="flex items-center justify-between text-sm"><span className="text-[#87958b]">Repositórios selecionados</span><span className="font-semibold">{selected.length} / {MAX_REPOS}</span></div>
-            </CardContent></Card>
-            <Card><CardHeader><CardTitle>Privacidade e escopo</CardTitle></CardHeader><CardContent className="mt-3 space-y-3 text-sm leading-6 text-[#758479]">
-              <p><LockKeyhole className="mr-2 inline size-4" />A senha do painel e o token GitHub ficam no ambiente do servidor. Nunca coloque estes valores em variáveis NEXT_PUBLIC_.</p>
-              <p>Esta versão é para uso individual. Não inclui autenticação por conta GitHub, multiusuários, banco de dados, notificações ou verificações programadas.</p>
-              <p>O número de alertas considera no máximo 100 registros por repositório; se houver mais, o painel indica contagem incompleta.</p>
-              <p>A configuração do Cloudflare Workers permanece manual e documentada no README.</p>
-            </CardContent></Card>
-          </div>}
-          <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-[#e8eee9] pt-6 text-xs text-[#a0aca2]"><span>SiteCare MVP · Dados fornecidos pela API do GitHub</span><span>Verificações manuais · Sem histórico persistente</span></footer>
-        </main>
-      </div>
+    <div className="rounded-xl border border-white/10 bg-[#101426] p-3">
+      <p className="mb-2 text-xs font-semibold text-slate-200">Grafo de relações SPDX</p>
+      {packages.length === 0 ? <p className="py-8 text-sm text-slate-400">Nenhuma dependência listada no SBOM.</p> : (
+        <svg viewBox="0 0 370 320" role="img" aria-label={"Grafo de " + packages.length + " dependências"} className="mx-auto h-auto w-full max-w-md">
+          {edges.map((edge, index) => {
+            const from = indexed.get(edge.from);
+            const to = indexed.get(edge.to);
+            return from && to ? <line key={index} x1={from.x} y1={from.y} x2={to.x} y2={to.y} stroke="#525f91" strokeWidth="1.5" /> : null;
+          })}
+          {nodes.map((node) => <g key={node.id}>
+            <circle cx={node.x} cy={node.y} r="7" fill="#898aff" stroke="#c1c2ff" strokeWidth="1" />
+            <text x={node.x} y={node.y - 12} fill="#d6ddfa" fontSize="9" textAnchor="middle">{node.name.length > 19 ? node.name.slice(0, 16) + "…" : node.name}</text>
+          </g>)}
+        </svg>
+      )}
+      <p className="text-[11px] leading-5 text-slate-400">
+        {packages.length} de {summary.total} pacotes exibidos. As conexões aparecem somente quando declaradas no SPDX.
+        {summary.graphTruncated ? " A visualização e o resumo das relações foram limitados." : ""}
+      </p>
     </div>
   );
 }
 
-function RepositoryTable({
-  repositories, insights, selected, onToggle, expanded, onExpand, mode, loading,
+function RepositoryCard({
+  repo, insight, scan, selected, onSelect, onScan,
 }: {
-  repositories: Repository[];
-  insights: Map<string, RepositoryInsight>;
-  selected: string[];
-  onToggle: (name: string) => void;
-  expanded: string | null;
-  onExpand: (name: string | null) => void;
-  mode: "overview" | "repositories";
-  loading: boolean;
+  repo: Repository;
+  insight?: RepositoryInsight;
+  scan?: ScanState;
+  selected: boolean;
+  onSelect: (name: string) => void;
+  onScan: (name: string) => void;
 }) {
-  return <Card className="overflow-hidden">
-    <div className="overflow-x-auto">
-      <table className="w-full min-w-[660px] border-collapse text-left">
-        <thead className="border-b border-[#eef1ed] bg-[#fbfcfb] text-[11px] text-[#9ba99d]">
-          <tr>
-            {mode === "repositories" && <th className="w-12 px-5 py-4 font-medium">Selecionar</th>}
-            <th className="px-5 py-4 font-medium">Repositório</th>
-            <th className="px-3 py-4 font-medium">Último commit</th>
-            <th className="px-3 py-4 font-medium">Build</th>
-            <th className="px-3 py-4 font-medium">Status</th>
-            <th className="w-12 px-4 py-4" aria-label="Expandir" />
-          </tr>
-        </thead>
-        <tbody>
-          {repositories.map((repo) => {
-            const insight = insights.get(repo.fullName);
-            const isExpanded = expanded === repo.fullName;
-            return <Fragment key={repo.fullName}>
-              <tr className="border-b border-[#f1f3f0] hover:bg-[#fbfdfb]">
-                {mode === "repositories" && <td className="px-5 py-4"><input type="checkbox" aria-label={"Monitorar " + repo.fullName} checked={selected.includes(repo.fullName)} disabled={!selected.includes(repo.fullName) && selected.length >= MAX_REPOS} onChange={() => onToggle(repo.fullName)} className="size-4 accent-[#3f7757]" /></td>}
-                <td className="px-5 py-4"><div className="flex items-center gap-3"><RepoAvatar name={repo.name} /><div className="min-w-0"><a target="_blank" rel="noreferrer" href={repo.url} className="flex items-center gap-1 text-xs font-semibold text-[#324b3d] hover:underline">{repo.name}<ExternalLink className="size-3 text-[#a4b0a7]" /></a><p className="mt-1 max-w-[170px] truncate text-[11px] text-[#9aa99d]">{repo.owner} · {repo.private ? "Privado" : "Público"}</p></div></div></td>
-                <td className="whitespace-nowrap px-3 py-4 text-xs text-[#78887c]">{insight ? relativeDate(insight.latestCommitAt) : "Não verificado"}</td>
-                <td className="px-3 py-4"><Badge variant={workflowVariant(insight?.workflow.state ?? "unknown")}>{workflowLabel(insight?.workflow.state ?? "unknown")}</Badge></td>
-                <td className="px-3 py-4"><StatusCell insight={insight} /></td>
-                <td className="px-4 py-4"><button onClick={() => onExpand(isExpanded ? null : repo.fullName)} aria-label={"Detalhes de " + repo.fullName} aria-expanded={isExpanded} className="cursor-pointer rounded-md p-1 hover:bg-[#eef3ee]"><ChevronDown className={"size-4 text-[#8b9d90] transition-transform " + (isExpanded ? "rotate-180" : "")} /></button></td>
-              </tr>
-              {isExpanded && <tr className="border-b border-[#edf1ee] bg-[#f8faf8]"><td colSpan={mode === "repositories" ? 6 : 5} className="px-5 py-5"><div className="grid gap-5 md:grid-cols-2">
-                <div><p className="text-xs font-semibold text-[#39503f]">Atividade</p><p className="mt-3 text-xs text-[#829083]">Último commit: {insight ? formatDate(insight.latestCommitAt) : "Não verificado"}</p><p className="mt-2 break-words text-xs text-[#596b5d]">{insight?.latestCommitMessage ?? "Mensagem não disponível"}</p><p className="mt-3 text-xs text-[#829083]">Branch: {repo.defaultBranch}</p>{insight?.workflow.url && <a className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-[#4b785b] hover:underline" href={insight.workflow.url} target="_blank" rel="noreferrer">Abrir workflow <ArrowUpRight className="size-3" /></a>}</div>
-                <div><p className="text-xs font-semibold text-[#39503f]">Segurança</p><p className="mt-3 text-xs text-[#829083]">{insight?.alerts === null || !insight ? "Alertas indisponíveis" : (insight.truncatedAlerts ? "Pelo menos " : "") + insight.alerts + " alerta(s) aberto(s)"}</p>{insight?.topAlerts.map((alert) => <a href={alert.url} target="_blank" rel="noreferrer" key={alert.number} className="mt-2 flex items-start gap-2 text-xs text-[#687968] hover:underline"><span className="font-semibold uppercase text-[#a2603e]">{alert.severity}</span><span>{alert.packageName}: {alert.summary}</span></a>)}{insight?.errors.map((message) => <p key={message} className="mt-2 text-xs text-[#af7550]">{message}</p>)}{insight?.security.state === "access_required" && <a href={"https://github.com/" + repo.fullName + "/settings/security_analysis"} target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-[#4b785b] hover:underline">Conferir segurança no GitHub <ExternalLink className="size-3" /></a>}</div>
-              </div></td></tr>}
-            </Fragment>;
-          })}
-        </tbody>
-      </table>
+  const [showGraph, setShowGraph] = useState(false);
+  const scoreValue = score(insight);
+  const state = securityStatus(insight);
+  const pending = scan?.status === "pending";
+  const sbom = scan?.summary;
+  return (
+    <article className="flex min-h-[400px] flex-col rounded-[20px] border border-[#313650] bg-[#191b31] p-5 shadow-[0_14px_40px_rgba(0,0,0,.1)] sm:p-6">
+      <div className="flex min-w-0 items-start justify-between gap-4">
+        <div className="min-w-0">
+          <a className="inline-flex max-w-full items-center gap-2 text-xl font-bold tracking-tight text-white hover:text-[#aaaaff]" href={repo.url} target="_blank" rel="noreferrer">
+            <span className="truncate">{repo.name}</span><ArrowUpRight className="size-4 shrink-0 text-[#afb3cb]" />
+          </a>
+          <p className="mt-1 truncate text-sm text-[#a3aac5]">{repo.fullName}</p>
+          <span className="mt-2 inline-block text-[11px] text-[#838ca9]">{repo.private ? "Privado" : "Público"}</span>
+        </div>
+        <div className="flex shrink-0 items-center gap-3">
+          <label className="cursor-pointer text-xs text-[#aab2ce]"><input type="checkbox" checked={selected} onChange={() => onSelect(repo.fullName)} className="mr-1.5 accent-[#8186fb]" aria-label={"Monitorar " + repo.fullName} />Monitorar</label>
+          <div title={scoreValue === null ? "Score indisponível sem alertas completos" : "Score estimado com base nas vulnerabilidades abertas"} className={"flex size-12 items-center justify-center rounded-full text-lg font-bold " + (scoreValue === null ? "bg-slate-700 text-slate-300" : scoreValue < 50 ? "bg-rose-100 text-red-700" : scoreValue < 80 ? "bg-yellow-100 text-yellow-700" : "bg-emerald-100 text-emerald-700")}>{scoreValue ?? "?"}</div>
+        </div>
+      </div>
+      <div className="mt-5 flex flex-wrap gap-2 text-xs">
+        {insight?.alerts !== null && insight ? <>
+          <span className="rounded-full bg-[#ff666d] px-3 py-1 font-medium text-[#231b29]">Critical: {insight.critical}</span>
+          <span className="rounded-full bg-[#ffc83e] px-3 py-1 font-medium text-[#302718]">High: {insight.high}</span>
+          <span className="rounded-full bg-[#44475e] px-3 py-1 text-[#e7e8f4]">Medium: {insight.medium}</span>
+          <span className="rounded-full bg-[#34374e] px-3 py-1 text-[#bdc2d7]">Low: {insight.low}</span>
+          {insight.truncatedAlerts && <span className="text-yellow-200">100+ alertas, contagem parcial</span>}
+        </> : <span className="rounded-full bg-[#36344d] px-3 py-1 text-yellow-200">Alertas não disponíveis</span>}
+      </div>
+      <div className="mt-5 grid grid-cols-2 rounded-2xl border border-[#41455f] bg-[#24263d]">
+        <div className="border-r border-[#41455f] px-4 py-3">
+          <p className="text-xs text-[#a7adc6]">Dependencies</p>
+          <p className="mt-1 text-2xl font-bold text-white">{sbom?.total ?? "—"}</p>
+        </div>
+        <div className="px-4 py-3">
+          <p className="text-xs text-[#a7adc6]">Outdated</p>
+          <p className="mt-1 text-2xl font-bold text-[#e5c477]">N/D</p>
+        </div>
+      </div>
+      <p className="mt-2 text-[11px] text-[#888eaa]">Outdated requer comparação com versões publicadas. Não estimado pelo SBOM.</p>
+      {sbom && <div className="mt-3 flex flex-wrap items-center gap-2">
+        {sbom.ecosystems.slice(0, 3).map((ecosystem) => <span key={ecosystem.name} className="rounded-lg bg-[#2d3152] px-2 py-1 text-[11px] text-[#c4cafa]">{ecosystem.name}: {ecosystem.count}</span>)}
+        <span className="text-[11px] text-[#a5abc4]">Diretas: {sbom.direct ?? "N/D"}</span>
+        <button onClick={() => setShowGraph(!showGraph)} className="ml-auto cursor-pointer text-xs font-semibold text-[#a0a6ff]">{showGraph ? "Ocultar grafo" : "Ver dependency graph"} <ChevronDown className={"inline size-3 transition-transform " + (showGraph ? "rotate-180" : "")} /></button>
+      </div>}
+      {showGraph && sbom && <div className="mt-3"><Graph summary={sbom} /></div>}
+      <div className="mt-5">
+        <p className="flex items-center gap-2 text-sm font-semibold text-white"><AlertTriangle className="size-4" /> Top Vulnerabilities</p>
+        <div className="mt-3 space-y-2">
+          {insight?.topAlerts?.length ? insight.topAlerts.slice(0, 3).map((alert) => <a key={alert.number} href={alert.url} target="_blank" rel="noreferrer" className="flex items-center gap-3 rounded-xl border border-[#3c415c] bg-[#282a43] px-3 py-2.5 transition hover:border-[#8186fb]">
+            <span className={"rounded-full px-2 py-0.5 text-[11px] font-semibold " + (alert.severity === "critical" ? "bg-red-400 text-[#291321]" : alert.severity === "high" ? "bg-yellow-400 text-[#2f250e]" : "bg-[#575c83] text-white")}>{alert.severity}</span>
+            <div className="min-w-0 flex-1"><p className="truncate text-xs font-semibold text-white">{alert.packageName}</p><p className="truncate text-[11px] text-[#9ea6c7]">{alert.summary}</p></div>
+            <ArrowUpRight className="size-4 shrink-0 text-[#b6bde1]" />
+          </a>) : <div className="rounded-xl border border-[#333852] bg-[#22253c] px-3 py-4 text-xs text-[#acb4d0]">{state === "healthy" ? "Nenhum alerta aberto encontrado." : "Vulnerabilidades ainda não verificadas."}</div>}
+        </div>
+      </div>
+      {insight?.errors.length ? <p className="mt-3 text-[11px] leading-5 text-amber-200">{insight.errors[0]}</p> : null}
+      {scan?.status === "error" && <p role="alert" className="mt-3 text-xs leading-5 text-red-300">{scan.message}</p>}
+      {pending && <p className="mt-3 flex items-center gap-2 text-xs text-[#c6c8ff]"><LoaderCircle className="size-3 animate-spin" /> Relatório em processamento. Clique novamente se a consulta demorar.</p>}
+      <div className="mt-auto flex items-end justify-between gap-3 pt-6">
+        <p className="text-xs leading-5 text-[#a7aec7]">Last scan: {date(scan?.scannedAt)}<span className="block">Commit: {date(insight?.latestCommitAt)}</span></p>
+        <Button onClick={() => onScan(repo.fullName)} size="sm" className="h-10 bg-[#8285ff] px-4 text-[#12142e] hover:bg-[#9b9eff]" disabled={!selected}>
+          {pending ? <><RefreshCw className="size-3" /> Check scan</> : <><Activity className="size-3" /> Scan Now</>}
+        </Button>
+      </div>
+    </article>
+  );
+}
+
+export function Dashboard() {
+  const [repositories, setRepositories] = useState<Repository[]>([]);
+  const [insights, setInsights] = useState<RepositoryInsight[]>([]);
+  const [scans, setScans] = useState<Record<string, ScanState>>({});
+  const [selected, setSelected] = useState<string[]>([]);
+  const [viewer, setViewer] = useState("");
+  const [filter, setFilter] = useState<Filter>("all");
+  const [query, setQuery] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [checking, setChecking] = useState(false);
+  const [error, setError] = useState("");
+  const inFlight = useRef(new Set<string>());
+  const scanRef = useRef<Record<string, ScanState>>({});
+
+  const refresh = useCallback(async (repos: Repository[], names: string[]) => {
+    if (names.length === 0) { setInsights([]); return; }
+    setChecking(true);
+    try {
+      const chosen = repos.filter((repo) => names.includes(repo.fullName)).slice(0, LIMIT);
+      const response = await readJson<OverviewResponse>("/api/github/overview", posted({
+        repositories: chosen.map((repo) => ({ fullName: repo.fullName, defaultBranch: repo.defaultBranch })),
+      }));
+      setInsights(response.inspections);
+      setError("");
+    } catch (e) { setError(e instanceof Error ? e.message : "Falha na consulta."); }
+    finally { setChecking(false); }
+  }, []);
+
+  const scanOne = useCallback(async (name: string) => {
+    if (inFlight.current.has(name)) return;
+    inFlight.current.add(name);
+    const previous = scanRef.current[name];
+    const reportId = previous?.status === "pending" ? previous.reportId : undefined;
+    const update = (value: ScanState) => {
+      scanRef.current = { ...scanRef.current, [name]: value };
+      setScans(scanRef.current);
+    };
+    update({ status: "pending", reportId });
+    try {
+      const response = await readJson<SbomResponse>("/api/github/sbom", posted({ fullName: name, ...(reportId ? { reportId } : {}) }));
+      if (response.status === "ready") update({ status: "ready", summary: response.summary, scannedAt: new Date().toISOString() });
+      else if (response.status === "pending") update({ status: "pending", reportId: response.reportId });
+      else update({ status: "error", message: response.message });
+    } catch (e) { update({ status: "error", message: e instanceof Error ? e.message : "Falha na consulta do SBOM." }); }
+    finally { inFlight.current.delete(name); }
+  }, []);
+
+  useEffect(() => {
+    let mounted = true;
+    (async () => {
+      try {
+        const response = await readJson<RepositoriesResponse>("/api/github/repositories");
+        if (!mounted) return;
+        setRepositories(response.repositories);
+        setViewer(response.viewer);
+        let saved: unknown = null;
+        try { saved = JSON.parse(localStorage.getItem(STORAGE) ?? "null") as unknown; } catch { saved = null; }
+        const names = new Set(response.repositories.map((repo) => repo.fullName));
+        const valid = Array.isArray(saved) ? saved.filter((v): v is string => typeof v === "string" && names.has(v)).slice(0, LIMIT) : [];
+        const selectedNames = valid.length ? valid : response.repositories.slice(0, 3).map((repo) => repo.fullName);
+        setSelected(selectedNames);
+        void refresh(response.repositories, selectedNames);
+      } catch (e) { if (mounted) setError(e instanceof Error ? e.message : "Falha ao conectar."); }
+      finally { if (mounted) setLoading(false); }
+    })();
+    return () => { mounted = false; };
+  }, [refresh]);
+
+  function toggle(name: string) {
+    const next = selected.includes(name) ? selected.filter((v) => v !== name) : selected.length < LIMIT ? [...selected, name] : selected;
+    setSelected(next);
+    localStorage.setItem(STORAGE, JSON.stringify(next));
+    void refresh(repositories, next);
+  }
+
+  const insightMap = useMemo(() => new Map(insights.map((insight) => [insight.fullName, insight])), [insights]);
+  const visible = repositories.filter((repo) => selected.includes(repo.fullName)
+    && (repo.fullName.toLowerCase().includes(query.toLowerCase()) || (repo.description ?? "").toLowerCase().includes(query.toLowerCase()))
+    && (filter === "all" || securityStatus(insightMap.get(repo.fullName)) === filter));
+  const alertCount = insights.reduce((total, value) => total + (value.alerts ?? 0), 0);
+  const incomplete = selected.some((name) => !insightMap.get(name) || insightMap.get(name)?.alerts === null || insightMap.get(name)?.truncatedAlerts);
+  const scanned = Object.values(scans).filter((scan) => scan.status === "ready").length;
+
+  async function logout() {
+    await fetch("/api/auth/logout", { method: "POST" });
+    window.location.assign("/login");
+  }
+
+  return (
+    <div className="min-h-screen bg-[#101225] px-4 py-7 text-white sm:px-7 lg:px-10">
+      <header className="mx-auto flex w-full max-w-[1600px] flex-wrap items-center justify-between gap-4 pb-9">
+        <div className="flex items-center gap-3">
+          <span className="flex size-11 items-center justify-center rounded-xl bg-[#8084ff] text-[#15172d]"><ShieldCheck className="size-6" /></span>
+          <div><h1 className="text-2xl font-bold tracking-tight">sitecare<span className="text-[#8589ff]">.</span></h1><p className="text-xs text-[#929ab9]">Dependency intelligence / {viewer || "GitHub"}</p></div>
+        </div>
+        <div className="flex gap-2">
+          <Button variant="outline" className="border-[#454a68] bg-[#1c2038] text-white hover:bg-[#303551]" disabled={checking} onClick={() => void refresh(repositories, selected)}><RefreshCw className={"size-4 " + (checking ? "animate-spin" : "")} /> Refresh alerts</Button>
+          <Button variant="outline" className="border-[#454a68] bg-[#1c2038] text-white hover:bg-[#303551]" onClick={() => void logout()}><LogOut className="size-4" /> Sair</Button>
+        </div>
+      </header>
+      <main className="mx-auto max-w-[1600px]">
+        <div className="rounded-2xl border border-[#323d62] bg-gradient-to-r from-[#1a2240] to-[#1c2037] p-5 sm:p-6">
+          <div className="flex flex-wrap justify-between gap-3">
+            <p className="flex items-center gap-3 text-sm text-[#bac3da]"><span className="rounded-full border border-[#4b5b8b] bg-[#242e54] px-3 py-1 font-semibold text-[#a9bcff]">MVP</span><strong className="text-white">{selected.length} / {LIMIT}</strong> repositories selected <span className="text-[#747d9c]">({repositories.length} available)</span></p>
+            <span className="inline-flex items-center gap-2 rounded-lg border border-[#304c49] bg-[#233a38] px-3 py-1.5 text-xs text-[#9de0b5]"><Check className="size-3.5" /> Manual scanning enabled</span>
+          </div>
+          <div className="mt-4 h-2 overflow-hidden rounded-full bg-[#323752]"><div className="h-full rounded-full bg-[#8589ff]" style={{ width: (100 * selected.length / LIMIT) + "%" }} /></div>
+          <div className="mt-4 flex flex-wrap gap-5 text-xs text-[#a8b1cf]"><span>{scanned} relatórios SBOM concluídos</span><span>{alertCount}{incomplete ? "+" : ""} alertas abertos consultados</span><span>{incomplete ? "Algumas verificações indisponíveis" : "Verificações de alertas completas"}</span></div>
+        </div>
+        <div className="mt-7 flex flex-wrap gap-3">
+          <div className="relative w-full max-w-md"><Search className="absolute left-3 top-3 size-4 text-[#909ab9]" /><Input className="border-[#363b56] bg-[#1a1d33] pl-10 text-white placeholder:text-[#8e96b0]" placeholder="Search repositories..." value={query} onChange={(event) => setQuery(event.target.value)} /></div>
+          <select aria-label="Filtrar por status" value={filter} onChange={(event) => setFilter(event.target.value as Filter)} className="h-10 rounded-lg border border-[#363b56] bg-[#1a1d33] px-4 text-sm text-[#d9def2]">
+            <option value="all">All Scores</option><option value="attention">Com alertas</option><option value="healthy">Sem alertas</option><option value="unavailable">Não verificados</option>
+          </select>
+          <details className="relative">
+            <summary className="flex h-10 cursor-pointer items-center gap-2 rounded-lg border border-[#363b56] bg-[#1a1d33] px-4 text-sm text-[#d9def2]">Select repos <ChevronDown className="size-4" /></summary>
+            <div className="absolute right-0 z-20 mt-2 max-h-80 w-72 overflow-y-auto rounded-xl border border-[#414660] bg-[#22253e] p-3 shadow-2xl">
+              {repositories.map((repo) => <label key={repo.fullName} className="flex cursor-pointer items-center gap-2 rounded-lg p-2 text-xs hover:bg-[#323751]"><input type="checkbox" className="accent-[#898cff]" checked={selected.includes(repo.fullName)} disabled={!selected.includes(repo.fullName) && selected.length >= LIMIT} onChange={() => toggle(repo.fullName)} /><span className="truncate">{repo.fullName}</span></label>)}
+            </div>
+          </details>
+        </div>
+        {error && <p role="alert" className="mt-5 rounded-lg border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-200">{error}</p>}
+        {loading && <p className="mt-10 flex items-center gap-3 text-sm text-[#afb8d6]"><LoaderCircle className="size-4 animate-spin" /> Carregando repositórios...</p>}
+        {!loading && selected.length === 0 && <p className="mt-10 text-sm text-[#afb8d6]">Selecione repositórios em Select repos para começar.</p>}
+        {!loading && selected.length > 0 && visible.length === 0 && <p className="mt-10 text-sm text-[#afb8d6]">Nenhum repositório corresponde ao filtro.</p>}
+        <div className="mt-8 grid gap-5 md:grid-cols-2 2xl:grid-cols-3">
+          {visible.map((repo) => <RepositoryCard key={repo.id} repo={repo} insight={insightMap.get(repo.fullName)} scan={scans[repo.fullName]} selected={selected.includes(repo.fullName)} onSelect={toggle} onScan={(name) => void scanOne(name)} />)}
+        </div>
+        <footer className="mt-12 flex flex-wrap items-center justify-between gap-3 border-t border-[#32364e] pt-5 text-xs text-[#949bb7]"><span>SiteCare MVP · SPDX / GitHub Dependency Graph</span><a href="https://github.com" target="_blank" rel="noreferrer" className="flex items-center gap-1 text-[#b7bcff]"><Github className="size-4" /> GitHub <ArrowUpRight className="size-3" /></a></footer>
+      </main>
     </div>
-    {loading && <div className="flex items-center justify-center gap-2 py-12 text-sm text-[#859789]"><LoaderCircle className="size-4 animate-spin" /> Consultando o GitHub...</div>}
-    {!loading && repositories.length === 0 && <div className="px-6 py-12 text-center text-sm text-[#8b9b90]">Nenhum repositório encontrado nesta visualização.</div>}
-  </Card>;
+  );
 }

@@ -1,12 +1,17 @@
+
 {
   "name": "sitecare",
   "version": "0.1.0",
   "description": "Monitoramento privado de repositórios GitHub",
   "private": true,
-  "engines": { "node": ">=20.9.0" },
+  "engines": {
+    "node": ">=20.9.0"
+  },
   "cloudflare": {
     "label": "SiteCare",
-    "products": ["Workers"],
+    "products": [
+      "Workers"
+    ],
     "categories": [],
     "publish": false
   },
@@ -22,9 +27,9 @@
     "deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy"
   },
   "dependencies": {
-    "@opennextjs/cloudflare": "1.14.0",
+    "@opennextjs/cloudflare": "^1.20.14",
     "lucide-react": "^0.468.0",
-    "next": "16.0.7",
+    "next": "^16.4.3",
     "react": "19.2.1",
     "react-dom": "19.2.1"
   },
@@ -38,6 +43,17 @@
     "eslint-config-next": "16.0.7",
     "tailwindcss": "4.1.17",
     "typescript": "5.9.3",
-    "wrangler": "4.136.1"
+    "wrangler": "^4.156.0"
+  },
+  "overrides": {
+    "@node-minify/core": {
+      "glob": "^10.5.0"
+    }
+  },
+  "allowScripts": {
+    "sharp@0.34.5": true,
+    "unrs-resolver@1.12.2": true,
+    "esbuild@0.28.2": true,
+    "workerd@1.20261023.1": true
   }
 }

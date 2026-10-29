@@ -1,45 +1,38 @@
-
 import type { Metadata } from "next";
-import { Geist_Mono, Inter } from "next/font/google";
+import { Geist_Mono, Google_Sans } from "next/font/google";
 import "./globals.css";
 
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
   subsets: ["latin"],
+  display: "swap",
 });
 
-const inter = Inter({
-  variable: "--font-inter",
+const googleSans = Google_Sans({
+  variable: "--font-google-sans",
   subsets: ["latin"],
+  display: "swap",
+  weight: "variable",
+  style: ["normal", "italic"],
+  axes: ["opsz"],
 });
 
 export const metadata: Metadata = {
   title: "SiteCare | Monitoramento de projetos",
   description:
     "Monitore builds, atividade e alertas de segurança dos seus repositórios GitHub.",
-  robots: {
-    index: false,
-    follow: false,
-  },
+  robots: { index: false, follow: false },
 };
 
 const themeScript = `
   (function () {
     try {
-      const savedTheme = localStorage.getItem("sitecare-theme");
-
-      const systemTheme = window.matchMedia(
-        "(prefers-color-scheme: dark)"
-      ).matches
+      const saved = localStorage.getItem("sitecare-theme");
+      const system = window.matchMedia("(prefers-color-scheme: dark)").matches
         ? "dark"
         : "light";
-
-      const theme =
-        savedTheme === "light" || savedTheme === "dark"
-          ? savedTheme
-          : systemTheme;
-
-      document.documentElement.dataset.theme = theme;
+      document.documentElement.dataset.theme =
+        saved === "light" || saved === "dark" ? saved : system;
     } catch {
       document.documentElement.dataset.theme = "light";
     }
@@ -48,31 +41,13 @@ const themeScript = `
 
 export default function RootLayout({
   children,
-}: Readonly<{
-  children: React.ReactNode;
-}>) {
+}: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="pt-BR" suppressHydrationWarning>
+    <html lang="pt-BR" className={`${googleSans.variable} ${geistMono.variable}`} suppressHydrationWarning>
       <head>
-        <link
-          rel="preconnect"
-          href="https://fonts.googleapis.com"
-        />
-        <link
-          rel="preconnect"
-          href="https://fonts.gstatic.com"
-          crossOrigin="anonymous"
-        />
-        <script
-          dangerouslySetInnerHTML={{
-            __html: themeScript,
-          }}
-        />
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
-
-      <body className={`${geistMono.variable} ${inter.variable} antialiased`}>
-        {children}
-      </body>
+      <body className="font-sans antialiased">{children}</body>
     </html>
   );
 }

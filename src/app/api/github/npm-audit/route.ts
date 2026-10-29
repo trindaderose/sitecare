@@ -182,7 +182,7 @@ async function analyze(fullName: string, branch: string): Promise<NpmAuditResult
       affectedPackages: null,
       sourcePackages: [...new Set(findings.map((finding) => finding.packageName))].sort(),
       advisoryCount: Object.values(count).reduce((sum, value) => sum + value, 0),
-      findings: findings.slice(0, 35),
+      findings,
       scannedPackages: scanned,
       totalInstalled: installed,
       revision: lock.sha,

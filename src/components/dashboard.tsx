@@ -20,6 +20,7 @@ import {
 	X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { ThemeToggle } from "@/components/theme-toggle";
 import type {
@@ -43,12 +44,12 @@ type Filter = "all" | "attention" | "healthy" | "unknown";
 const KEY = "sitecare:selected-repositories:v1";
 const LIMIT = 100;
 const variants = {
-	critical: "sc-severity-critical",
-	high: "sc-severity-high",
-	medium: "sc-severity-medium",
-	low: "sc-severity-low",
-	unknown: "sc-severity-unknown",
-};
+  critical: "sc-badge-critical",
+  high: "sc-badge-high",
+  medium: "sc-badge-medium",
+  low: "sc-badge-low",
+  unknown: "sc-badge-unknown",
+} as const;
 
 async function read<T>(url: string, init?: RequestInit): Promise<T> {
 	const response = await fetch(url, { cache: "no-store", ...init });
@@ -99,25 +100,8 @@ function score(insight?: RepositoryInsight): number | null {
 			insight.low,
 	);
 }
-function Pill({
-	value,
-	label,
-	type,
-}: {
-	value: number;
-	label: string;
-	type: keyof typeof variants;
-}) {
-	return (
-		<span
-			className={
-				"sc-severity inline-flex items-center gap-1 px-2 py-0.5 text-[11px] " +
-				variants[type]
-			}
-		>
-			{label} <strong>{value}</strong>
-		</span>
-	);
+function Pill({ value, label, type }: { value: number; label: string; type: keyof typeof variants }) {
+  return <Badge variant="custom" className={variants[type]}>{label} <strong>{value}</strong></Badge>;
 }
 function Metric({
 	title,
@@ -578,7 +562,7 @@ export function Dashboard() {
 						<Button
 							onClick={() => void refresh(repos, selected)}
 							disabled={checking || loading}
-							variant="blue"
+							variant="outline"
 							size="sm"
 							
 						>
@@ -1134,7 +1118,7 @@ function Row({
 									</h3>
 									<Button
 										size="sm"
-										variant="sky"
+										variant="outline"
 										
 										disabled={!selected}
 										onClick={scanNow}
@@ -1253,7 +1237,7 @@ function Row({
 												onClick={auditNow}
 												disabled={auditing}
 												size="sm"
-												variant="purple"
+												variant="outline"
 												
 											>
 												{auditing ? (
@@ -1471,16 +1455,7 @@ function Row({
 													rel="noreferrer"
 													className="sc-panel flex items-start gap-2 rounded-xl border p-3 text-xs hover:opacity-80"
 												>
-													<span
-														className={
-															"sc-severity shrink-0 px-2 py-1 text-[10px] " +
-															variants[
-																alert.severity
-															]
-														}
-													>
-														{alert.severity}
-													</span>
+													<Badge variant="custom" className={variants[alert.severity]}>{alert.severity}</Badge>
 													<span className="min-w-0 flex-1">
 														<strong className="block text-(--sc-text)">
 															{alert.packageName}

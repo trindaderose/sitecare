@@ -105,30 +105,46 @@ a { text-decoration: none; }
 .sc-danger { color: var(--sc-danger); }
 .sc-success { color: var(--sc-success); }
 
+/* Security palette shared across light and dark themes. */
 .sc-severity {
   display: inline-flex;
   align-items: center;
   border: 1px solid transparent;
   border-radius: 7px;
   font-weight: 600;
+  color: #130D0E;
 }
-.sc-severity-critical { color: #b4232c; background: #fff0f1; border-color: #ffd0d4; }
-.sc-severity-high { color: #945000; background: #fff4e4; border-color: #ffe1b9; }
-.sc-severity-medium { color: #875900; background: #fff9dd; border-color: #f5eab3; }
-.sc-severity-low { color: #005d9d; background: #eaf6ff; border-color: #cae8ff; }
-.sc-severity-unknown { color: var(--sc-muted); background: var(--sc-soft); border-color: var(--sc-border); }
-.sc-score-critical { color: #b4232c; background: #fff0f1; }
-.sc-score-warning { color: #945000; background: #fff4e4; }
-.sc-score-healthy { color: #096b43; background: #e6f7ec; }
-.sc-score-unknown { color: var(--sc-muted); background: var(--sc-soft); }
+.sc-severity-critical {
+  background: #ff2b3a;
+  border-color: #ff2b3a;
+  color: #130D0E;
+}
+.sc-severity-high {
+  background: #ff682c;
+  border-color: #ff682c;
+  color: #130D0E;
+}
+.sc-severity-medium {
+  background: #ffb829;
+  border-color: #ffb829;
+  color: #130D0E;
+}
+.sc-severity-low {
+  background: #beff50;
+  border-color: #beff50;
+  color: #130D0E;
+}
+.sc-severity-unknown {
+  background: var(--sc-soft);
+  border-color: var(--sc-border);
+  color: var(--sc-muted);
+}
 
-html[data-theme="dark"] .sc-severity-critical,
-html[data-theme="dark"] .sc-score-critical { color: #ff9a9f; background: #4c2429; border-color: #763a41; }
-html[data-theme="dark"] .sc-severity-high,
-html[data-theme="dark"] .sc-score-warning { color: #ffd195; background: #493122; border-color: #765139; }
-html[data-theme="dark"] .sc-severity-medium { color: #ffdf84; background: #40351f; border-color: #66552d; }
-html[data-theme="dark"] .sc-severity-low { color: #a7d7ff; background: #213648; border-color: #35566b; }
-html[data-theme="dark"] .sc-score-healthy { color: #9aebbd; background: #1e3d2e; }
+/* Scores use the same exact colors; unknown remains neutral. */
+.sc-score-critical { color: #130D0E; background: #ff2b3a; }
+.sc-score-warning { color: #130D0E; background: #ff682c; }
+.sc-score-healthy { color: #130D0E; background: #beff50; }
+.sc-score-unknown { color: var(--sc-muted); background: var(--sc-soft); }
 
 html[data-theme="dark"] .sc-table-row:hover { background: var(--sc-hover); }
 html[data-theme="dark"] .sc-sidebar,

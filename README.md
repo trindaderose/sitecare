@@ -97,3 +97,15 @@ O painel mostra separadamente os alertas do Dependabot e uma auditoria npm. As f
 Se o repositório não contiver um `package-lock.json` versionado, a auditoria remota informará que falta o arquivo. O SiteCare não consegue reproduzir a árvore local apenas com `package.json`. Verifique se o arquivo foi indevidamente adicionado ao `.gitignore`. Não envie `node_modules` nem credenciais ao GitHub.
 
 O score no painel é uma estimativa de alertas do Dependabot, não representa auditoria completa; valores 100 aparecem com asterisco para lembrar dessa limitação.
+
+## Claro, escuro e Google Sans
+
+O seletor de tema aparece no dashboard e na página de login. A escolha é gravada em `localStorage`, respeitando inicialmente a preferência do sistema. A fonte Google Sans é carregada pelo CSS público do Google Fonts, com fallback Arial.
+
+## Todas as vulnerabilidades
+
+O painel consulta páginas adicionais do Dependabot (até 20 páginas de 100 alertas por repositório) e exibe a lista completa retornada, pesquisável e com rolagem independente. Se o limite for atingido ou a API falhar, sinaliza dados parciais, sem afirmar ausência de alertas. O servidor limita a consulta para reduzir risco de esgotar a cota da API.
+
+O botão de auditoria npm retorna todos os advisories diretos da consulta ao registry, sem o corte anterior de 35. A importação local `npm audit --json > audit.json` agora inclui todos os avisos diretos presentes em `vulnerabilities[].via`. Pacotes com metavulnerabilidades continuam contabilizados separadamente.
+
+A interface distingue a contagem de alertas GHSA da contagem de pacotes afetados do npm, sem misturar unidades.

@@ -69,3 +69,19 @@ src/
   lib/{auth,github,utils}.ts
   types/github.ts
 ```
+
+
+## Dependency Graph e varredura SPDX (nova interface)
+
+A área principal agora usa cards escuros por repositório, com filtros de status, alertas do Dependabot, contagens do SBOM, pacotes e visualização das relações quando informadas pelo GitHub.
+
+1. Verifique que o seu token tenha **Contents: Read** e **Dependabot alerts: Read**, e que o Dependency graph esteja habilitado.
+2. Execute `npm install` e `npm run dev` normalmente. Nenhum serviço Cloudflare adicional é necessário.
+3. Faça login, escolha até 12 repositórios em **Select repos**, e clique em **Scan Now** em cada card.
+4. A primeira chamada solicita a geração do SBOM (API 2026-03-10). Enquanto estiver pendente, clique em **Check scan** para buscar o relatório. O GitHub pode retornar 202 até concluir.
+5. Ao concluir, o card mostra o total de dependências, ecossistemas e um botão **Ver dependency graph**. O grafo exibe até 18 pacotes e somente relações que apareçam no SPDX.
+6. O **score de segurança** é uma estimativa local de 0 a 100 que desconta 25 por alerta crítico, 10 por alto, 3 por médio e 1 por baixo. Não é um score oficial do GitHub; fica N/D se os alertas estiverem inacessíveis ou incompletos.
+
+**Limitações:** o SBOM não fornece uma contagem confiável de pacotes desatualizados, por isso Outdated aparece como N/D. O gráfico representa as relações efetivamente declaradas pelo SPDX e pode não exibir arestas entre os pacotes selecionados. Dados do SBOM ficam apenas na memória da aba atual; não há histórico, auto-scan periódico ou D1. A exportação usa o fluxo assíncrono para evitar o endpoint antigo que será removido em novembro de 2026.
+
+**Privacidade:** o download temporário é obtido sem repassar o token GitHub a domínios externos, após validação de HTTPS e do hostname. Não coloque credenciais em variáveis NEXT_PUBLIC_.

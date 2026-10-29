@@ -85,3 +85,15 @@ A área principal agora usa cards escuros por repositório, com filtros de statu
 **Limitações:** o SBOM não fornece uma contagem confiável de pacotes desatualizados, por isso Outdated aparece como N/D. O gráfico representa as relações efetivamente declaradas pelo SPDX e pode não exibir arestas entre os pacotes selecionados. Dados do SBOM ficam apenas na memória da aba atual; não há histórico, auto-scan periódico ou D1. A exportação usa o fluxo assíncrono para evitar o endpoint antigo que será removido em novembro de 2026.
 
 **Privacidade:** o download temporário é obtido sem repassar o token GitHub a domínios externos, após validação de HTTPS e do hostname. Não coloque credenciais em variáveis NEXT_PUBLIC_.
+
+## Comparação npm audit vs Dependabot
+
+O painel mostra separadamente os alertas do Dependabot e uma auditoria npm. As fontes não são equivalentes:
+
+- **Dependabot**: alertas do GitHub para as dependências reconhecidas no Dependency Graph.
+- **Auditar lockfile**: consulta advisories diretos do npm Registry para pacotes e versões detectados no `package-lock.json` da branch padrão. **Não** reproduz o algoritmo completo de `npm audit`, incluindo metavulnerabilidades. Contagens podem divergir.
+- **Importar audit local**: execute `npm audit --json > audit.json` e importe o arquivo na linha expandida do projeto. O arquivo é interpretado somente no navegador; não é enviado ao backend e não fica persistido. Use para conferir o resumo idêntico ao emitido pela sua execução local.
+
+Se o repositório não contiver um `package-lock.json` versionado, a auditoria remota informará que falta o arquivo. O SiteCare não consegue reproduzir a árvore local apenas com `package.json`. Verifique se o arquivo foi indevidamente adicionado ao `.gitignore`. Não envie `node_modules` nem credenciais ao GitHub.
+
+O score no painel é uma estimativa de alertas do Dependabot, não representa auditoria completa; valores 100 aparecem com asterisco para lembrar dessa limitação.

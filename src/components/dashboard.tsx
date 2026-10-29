@@ -578,7 +578,7 @@ export function Dashboard() {
 						<Button
 							onClick={() => void refresh(repos, selected)}
 							disabled={checking || loading}
-							variant="outline"
+							variant="blue"
 							size="sm"
 							
 						>
@@ -1134,7 +1134,7 @@ function Row({
 									</h3>
 									<Button
 										size="sm"
-										variant="outline"
+										variant="sky"
 										
 										disabled={!selected}
 										onClick={scanNow}
@@ -1253,7 +1253,7 @@ function Row({
 												onClick={auditNow}
 												disabled={auditing}
 												size="sm"
-												variant="outline"
+												variant="purple"
 												
 											>
 												{auditing ? (

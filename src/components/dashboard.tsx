@@ -580,7 +580,7 @@ export function Dashboard() {
 							disabled={checking || loading}
 							variant="outline"
 							size="sm"
-							className="border-(--sc-border) bg-(--sc-soft) text-(--sc-text) hover:bg-(--sc-soft)"
+							
 						>
 							{checking ? (
 								<LoaderCircle className="size-3 animate-spin" />
@@ -1111,7 +1111,7 @@ function Row({
 					<button
 						aria-label={"Detalhes de " + repo.fullName}
 						aria-expanded={open}
-						className="cursor-pointer rounded-md p-1 hover:bg-(--sc-hover)"
+						className="sc-btn sc-btn--ghost cursor-pointer rounded-lg p-1"
 						onClick={toggle}
 					>
 						<ChevronDown
@@ -1135,7 +1135,7 @@ function Row({
 									<Button
 										size="sm"
 										variant="outline"
-										className="h-8 border-(--sc-border) bg-(--sc-soft) text-(--sc-text) hover:bg-[#e6e6e8]"
+										
 										disabled={!selected}
 										onClick={scanNow}
 									>
@@ -1225,7 +1225,7 @@ function Row({
 										))}
 										<button
 											onClick={() => setGraph(!graph)}
-											className="cursor-pointer text-xs text-(--sc-text) underline"
+											className="sc-btn sc-btn--link text-xs"
 										>
 											{graph
 												? "Ocultar dependency graph"
@@ -1254,7 +1254,7 @@ function Row({
 												disabled={auditing}
 												size="sm"
 												variant="outline"
-												className="h-8 border-(--sc-border) bg-(--sc-soft) text-(--sc-text) hover:bg-[#e6e6e8]"
+												
 											>
 												{auditing ? (
 													<LoaderCircle className="size-3 animate-spin" />

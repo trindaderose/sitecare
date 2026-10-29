@@ -1,7 +1,7 @@
 "use client";
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import {
-  Activity, AlertCircle, ArrowDownRight, ArrowRight, ArrowUpRight, Check,
+  Activity, AlertCircle, ArrowRight, ArrowUpRight,
   CheckCircle2, ChevronDown, CircleHelp, Clock3, ExternalLink,
   GitBranch, Github, LayoutDashboard, LoaderCircle, LockKeyhole,
   LogOut, Menu, RefreshCw, Search, Settings2, Shield, ShieldAlert,

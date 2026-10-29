@@ -1,4 +1,4 @@
-import type { SbomEdge, SbomPackage, SbomResponse, SbomSummary } from "@/types/sbom";
+import type { OutdatedPackage, OutdatedSummary, SbomEdge, SbomPackage, SbomResponse, SbomSummary } from "@/types/sbom";
 
 const API = "https://api.github.com";
 const API_VERSION = "2026-03-10";
@@ -96,7 +96,88 @@ export function parseSbom(payload: unknown): SbomSummary | null {
     edges: edges.slice(0, 150),
     createdAt: str(object(sbom.creationInfo).created),
     graphTruncated: deps.length > 80 || edges.length > 150,
+    outdated: null,
   };
+}
+
+
+function isSafeDownload(value: string): boolean {
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "https:" || url.port || url.username || url.password) return false;
+    const host = url.hostname.toLowerCase();
+    return host === "github.com" ||
+      host.endsWith(".githubusercontent.com") ||
+      host === "githubusercontent.com" ||
+      host.endsWith(".blob.core.windows.net");
+  } catch {
+    return false;
+  }
+}
+
+async function downloadReport(urlValue: string): Promise<unknown> {
+  let url = urlValue;
+  for (let redirect = 0; redirect < 4; redirect += 1) {
+    if (!isSafeDownload(url)) throw new Error("Domínio do relatório não autorizado: " + new URL(url).hostname);
+    // Nunca enviar o GITHUB_TOKEN para o destino do redirect.
+    const response = await fetch(url, {
+      cache: "no-store",
+      redirect: "manual",
+      signal: AbortSignal.timeout(15000),
+      headers: { Accept: "application/json" },
+    });
+    if ([301, 302, 303, 307, 308].includes(response.status)) {
+      const location = response.headers.get("location");
+      if (!location) throw new Error("Redirecionamento sem localização.");
+      url = new URL(location, url).href;
+      continue;
+    }
+    if (!response.ok) throw new Error("Download do relatório falhou (HTTP " + response.status + ").");
+    const length = Number(response.headers.get("content-length") ?? 0);
+    if (length > 5_000_000) throw new Error("O SBOM excede o limite de 5 MB.");
+    const raw = await response.text();
+    if (raw.length > 5_000_000) throw new Error("O SBOM excede o limite de 5 MB.");
+    return JSON.parse(raw) as unknown;
+  }
+  throw new Error("Muitos redirecionamentos no relatório.");
+}
+
+function isOutdated(current: string, latest: string): boolean {
+  const parse = (v: string) => /^v?(\d+)\.(\d+)\.(\d+)(?:[-+].*)?$/.exec(v);
+  const a = parse(current);
+  const b = parse(latest);
+  if (!a || !b) return false;
+  for (let index = 1; index < 4; index += 1) {
+    const left = Number(a[index]);
+    const right = Number(b[index]);
+    if (left !== right) return left < right;
+  }
+  return false;
+}
+
+async function enrichNpm(summary: SbomSummary): Promise<SbomSummary> {
+  const candidates = summary.packages
+    .filter((pkg) => pkg.ecosystem === "npm" && pkg.version)
+    .slice(0, 24);
+  const found: OutdatedPackage[] = [];
+  let checked = 0;
+  for (let start = 0; start < candidates.length; start += 6) {
+    await Promise.all(candidates.slice(start, start + 6).map(async (pkg) => {
+      try {
+        const response = await fetch("https://registry.npmjs.org/" + encodeURIComponent(pkg.name) + "/latest", {
+          cache: "no-store", signal: AbortSignal.timeout(5000), headers: { Accept: "application/json" },
+        });
+        if (!response.ok) return;
+        const result: unknown = await response.json();
+        const latest = typeof result === "object" && result !== null && "version" in result && typeof result.version === "string" ? result.version : null;
+        if (!latest || !pkg.version) return;
+        checked++;
+        if (isOutdated(pkg.version, latest)) found.push({ name: pkg.name, current: pkg.version, latest });
+      } catch { /* Registry unavailable, excluded from checked coverage. */ }
+    }));
+  }
+  const outdated: OutdatedSummary = { count: found.length, checked, eligible: candidates.length, packages: found.slice(0, 12) };
+  return { ...summary, outdated };
 }
 
 function resultError(status: number): SbomResponse {
@@ -135,17 +216,18 @@ export async function requestSbom(fullName: string, reportId?: string): Promise<
       redirect: "manual",
     });
 
-    if (reportId && response.status === 302) {
+    if (reportId && [301, 302, 303, 307, 308].includes(response.status)) {
       const location = response.headers.get("location");
-      if (!location) return { status: "error", message: "Relatório concluído, mas sem endereço de download." };
-      const downloadUrl = new URL(location);
-      if (downloadUrl.protocol !== "https:" || !/(^|\.)githubusercontent\.com$/.test(downloadUrl.hostname)) {
-        return { status: "error", message: "Download do relatório recusado por segurança: domínio inesperado." };
+      if (!location) return { status: "error", message: "Relatório pronto, sem URL de download." };
+      try {
+        const payload = await downloadReport(new URL(location, API + path).href);
+        const summary = parseSbom(payload);
+        return summary
+          ? { status: "ready", summary: await enrichNpm(summary) }
+          : { status: "error", message: "Relatório SPDX sem pacotes reconhecíveis." };
+      } catch (error) {
+        return { status: "error", message: error instanceof Error ? error.message : "Falha no download do relatório." };
       }
-      const download = await fetch(downloadUrl.href, { cache: "no-store", signal: AbortSignal.timeout(15000) });
-      if (!download.ok) return resultError(download.status);
-      const summary = parseSbom((await download.json()) as unknown);
-      return summary ? { status: "ready", summary } : { status: "error", message: "O relatório SPDX não contém pacotes válidos." };
     }
 
     if (response.status === 202) {
@@ -167,7 +249,7 @@ export async function requestSbom(fullName: string, reportId?: string): Promise<
 
     const summary = parseSbom(data);
     return summary
-      ? { status: "ready", summary }
+      ? { status: "ready", summary: await enrichNpm(summary) }
       : { status: "error", message: "O relatório SPDX não contém uma lista válida de pacotes." };
   } catch {
     return { status: "error", message: "Falha de rede ou tempo limite ao consultar o relatório SBOM." };

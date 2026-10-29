@@ -42,6 +42,7 @@ export type RepositoryInsight = {
   medium: number;
   low: number;
   topAlerts: SecurityAlert[];
+  allAlerts: SecurityAlert[];
   workflow: WorkflowSummary;
   latestCommitAt: string | null;
   latestCommitMessage: string | null;

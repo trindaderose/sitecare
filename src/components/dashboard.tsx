@@ -190,7 +190,7 @@ export function Dashboard() {
     window.location.assign("/login");
   }
 
-  return <div className="min-h-screen bg-[#0a0a0a] text-zinc-100 lg:flex">
+  return <div className="sitecare-apple min-h-screen text-zinc-900 lg:flex">
     {mobileMenu && <button aria-label="Fechar menu" onClick={() => setMobileMenu(false)} className="fixed inset-0 z-30 bg-black/60 lg:hidden" />}
     <aside className={"fixed inset-y-0 left-0 z-40 flex w-60 flex-col border-r border-[#252525] bg-[#141414] p-4 transition-transform lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 " + (mobileMenu ? "translate-x-0" : "-translate-x-full")}>
       <div className="mb-9 flex items-center gap-3 px-2 py-1"><div className="flex size-9 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-800"><ShieldCheck className="size-5" /></div><div><strong className="text-sm tracking-tight">sitecare.</strong><p className="text-[11px] text-zinc-500">Security workspace</p></div><button onClick={() => setMobileMenu(false)} className="ml-auto lg:hidden"><X className="size-4" /></button></div>
@@ -264,22 +264,41 @@ function Row({ repo, insight, scan, sbom, sc, open, selected, select, toggle, sc
   async function importLocal(file: File | undefined) {
     if (!file) return;
     setImportError("");
-    if (file.size > 3_000_000) { setImportError("Arquivo acima de 3 MB."); return; }
+    if (file.size > 5_000_000) { setImportError("Arquivo acima de 5 MB."); return; }
     try {
       const payload: unknown = JSON.parse(await file.text()) as unknown;
-      if (typeof payload !== "object" || payload === null || !("metadata" in payload)) throw new Error("Formato de audit inválido.");
-      const metadata = payload.metadata;
-      if (typeof metadata !== "object" || metadata === null || !("vulnerabilities" in metadata)) throw new Error("Resumo de vulnerabilidades ausente.");
-      const raw = metadata.vulnerabilities;
-      if (typeof raw !== "object" || raw === null) throw new Error("Contagens ausentes.");
-      const values = raw as Record<string, unknown>;
+      if (typeof payload !== "object" || payload === null || Array.isArray(payload)) throw new Error("Formato npm audit --json inválido.");
+      const root = payload as Record<string, unknown>;
+      const metadata = root.metadata;
+      const vulnerabilities = root.vulnerabilities;
+      if (typeof metadata !== "object" || metadata === null || typeof vulnerabilities !== "object" || vulnerabilities === null || Array.isArray(vulnerabilities)) {
+        throw new Error("É necessário o relatório completo do npm audit --json.");
+      }
+      const meta = metadata as Record<string, unknown>;
+      const counts = meta.vulnerabilities;
+      if (typeof counts !== "object" || counts === null) throw new Error("Resumo de vulnerabilidades ausente.");
+      const values = counts as Record<string, unknown>;
       const get = (key: string) => typeof values[key] === "number" ? values[key] as number : 0;
       const critical = get("critical"), high = get("high"), moderate = get("moderate"), low = get("low"), info = get("info");
+      const entries = vulnerabilities as Record<string, unknown>;
+      const affected = Object.keys(entries);
+      const roots = new Set<string>();
+      for (const [name, item] of Object.entries(entries)) {
+        if (typeof item !== "object" || item === null || Array.isArray(item)) continue;
+        const infoValue = item as Record<string, unknown>;
+        if (!Array.isArray(infoValue.via)) continue;
+        if (infoValue.via.some((value) => typeof value === "object" && value !== null && !Array.isArray(value) && "source" in value)) {
+          roots.add(name);
+        }
+      }
       onImportAudit({
         status: "ready", source: "local", critical, high, moderate, low, info,
         total: critical + high + moderate + low + info,
+        affectedPackages: affected.length,
+        sourcePackages: [...roots].sort(),
+        advisoryCount: null,
         findings: [], scannedPackages: null, totalInstalled: null, revision: null, partial: false,
-        note: "Importado de npm audit --json. Processado apenas no navegador, sem envio do arquivo.",
+        note: "Pacotes afetados e de origem calculados a partir do JSON completo do npm CLI. Dados locais não enviados ao servidor.",
       });
     } catch (cause) { setImportError(cause instanceof Error ? cause.message : "Erro ao importar arquivo."); }
   }
@@ -331,6 +350,12 @@ function Row({ repo, insight, scan, sbom, sc, open, selected, select, toggle, sc
                 <Pill type="medium" label="Moderadas" value={audit.moderate} />
                 <Pill type="low" label="Baixas" value={audit.low} />
               </div>
+              <div className="grid grid-cols-3 gap-2">
+                <div className="rounded-xl border border-zinc-200 p-3"><span className="block text-[11px] text-zinc-500">Alertas GHSA</span><strong className="text-xl">{insight?.alerts ?? "N/D"}</strong><small className="block text-[10px] text-zinc-500">Dependabot</small></div>
+                <div className="rounded-xl border border-zinc-200 p-3"><span className="block text-[11px] text-zinc-500">Pacotes afetados</span><strong className="text-xl">{audit.source === "local" ? audit.affectedPackages ?? "N/D" : "N/D"}</strong><small className="block text-[10px] text-zinc-500">npm audit local</small></div>
+                <div className="rounded-xl border border-zinc-200 p-3"><span className="block text-[11px] text-zinc-500">Pacotes de origem</span><strong className="text-xl">{audit.source === "local" ? audit.sourcePackages?.length ?? "N/D" : "N/D"}</strong><small className="block text-[10px] text-zinc-500">Falhas diretas</small></div>
+              </div>
+              {audit.source === "local" && audit.sourcePackages?.length ? <p className="text-xs text-zinc-500">Origem: {audit.sourcePackages.join(", ")}</p> : null}
               <p className="text-[11px] leading-5 text-zinc-500">{audit.note}</p>
               {audit.findings.slice(0, 6).map((finding, index) => <p className="text-[11px] text-zinc-400" key={finding.packageName + index}>{finding.packageName}: {finding.title}</p>)}
             </div> : audit && <p className="mt-2 text-xs text-amber-400">{audit.message}</p>}

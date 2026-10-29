@@ -147,6 +147,7 @@ export async function inspectRepository(fullName: string, defaultBranch: string)
   let alerts: number | null = null;
   let truncatedAlerts = false;
   let topAlerts: SecurityAlert[] = [];
+  let allAlerts: SecurityAlert[] = [];
   let critical = 0;
   let high = 0;
   let medium = 0;
@@ -154,13 +155,27 @@ export async function inspectRepository(fullName: string, defaultBranch: string)
 
   if (alertsResponse.ok && Array.isArray(alertsResponse.data)) {
     const parsed = alertsResponse.data.map(parseAlert).filter((alert): alert is SecurityAlert => alert !== null);
-    alerts = alertsResponse.data.length;
-    truncatedAlerts = alertsResponse.hasNext;
-    critical = parsed.filter((alert) => alert.severity === "critical").length;
-    high = parsed.filter((alert) => alert.severity === "high").length;
-    medium = parsed.filter((alert) => alert.severity === "medium").length;
-    low = parsed.filter((alert) => alert.severity === "low").length;
-    topAlerts = parsed.slice(0, 6);
+    const collected = [...parsed];
+    let next = alertsResponse.hasNext;
+    let page = 2;
+    while (next && page <= 20) {
+      const result = await request("/repos/" + slug + "/dependabot/alerts?state=open&per_page=100&page=" + page);
+      if (!result.ok || !Array.isArray(result.data)) {
+        errors.push("Falha ao carregar páginas adicionais do Dependabot.");
+        break;
+      }
+      collected.push(...result.data.map(parseAlert).filter((alert): alert is SecurityAlert => alert !== null));
+      next = result.hasNext;
+      page++;
+    }
+    allAlerts = collected;
+    alerts = collected.length;
+    truncatedAlerts = next;
+    critical = collected.filter((alert) => alert.severity === "critical").length;
+    high = collected.filter((alert) => alert.severity === "high").length;
+    medium = collected.filter((alert) => alert.severity === "medium").length;
+    low = collected.filter((alert) => alert.severity === "low").length;
+    topAlerts = collected.slice(0, 6);
   } else {
     if (securityState === "access_required") {
       errors.push("Dependabot indisponível (HTTP " + security.httpStatus + "). Verifique Dependabot alerts nas configurações do repositório e a permissão Dependabot alerts: Read no token.");
@@ -223,6 +238,7 @@ export async function inspectRepository(fullName: string, defaultBranch: string)
     medium,
     low,
     topAlerts,
+    allAlerts,
     workflow: {
       state: workflowState,
       name: workflowName,

@@ -11,6 +11,8 @@ import {
 	LoaderCircle,
 	LogOut,
 	Menu,
+	PanelLeftClose,
+	PanelLeftOpen,
 	Package,
 	RefreshCw,
 	Search,
@@ -20,6 +22,7 @@ import {
 	X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { ThemeToggle } from "@/components/theme-toggle";
 import type {
@@ -42,13 +45,14 @@ type Section = "overview" | "repositories" | "settings";
 type Filter = "all" | "attention" | "healthy" | "unknown";
 const KEY = "sitecare:selected-repositories:v1";
 const LIMIT = 100;
+const SIDEBAR_STORAGE = "sitecare:sidebar-collapsed";
 const variants = {
-	critical: "sc-severity-critical",
-	high: "sc-severity-high",
-	medium: "sc-severity-medium",
-	low: "sc-severity-low",
-	unknown: "sc-severity-unknown",
-};
+  critical: "bg-[#ff2b3a]/10 text-[#c91829] dark:bg-[#ff2b3a]/15 dark:text-[#ff2b3a]",
+  high: "bg-[#ff682c]/10 text-[#b9440c] dark:bg-[#ff682c]/15 dark:text-[#ff682c]",
+  medium: "bg-[#ffb829]/15 text-[#845600] dark:bg-[#ffb829]/15 dark:text-[#ffb829]",
+  low: "bg-[#beff50]/20 text-[#426c00] dark:bg-[#beff50]/15 dark:text-[#beff50]",
+  unknown: "bg-[var(--sc-soft)] text-[var(--sc-muted)]",
+} as const;
 
 async function read<T>(url: string, init?: RequestInit): Promise<T> {
 	const response = await fetch(url, { cache: "no-store", ...init });
@@ -88,36 +92,19 @@ function security(
 		return "unknown";
 	return insight.alerts > 0 ? "attention" : "healthy";
 }
-function score(insight?: RepositoryInsight): number | null {
-	if (security(insight) === "unknown" || !insight) return null;
-	return Math.max(
-		0,
-		100 -
-			insight.critical * 25 -
-			insight.high * 10 -
-			insight.medium * 3 -
-			insight.low,
-	);
+function score(insight?: RepositoryInsight): number {
+  // A bounded, transparent risk indicator: 0 is high risk and 100 is no
+  // known open alerts. Partial/unavailable data is flagged separately.
+  if (!insight) return 0;
+  const severityWeight =
+    insight.critical * 12 +
+    insight.high * 6 +
+    insight.medium * 2 +
+    insight.low * 0.5;
+  return Math.max(0, Math.min(100, Math.round(100 * Math.exp(-severityWeight / 30))));
 }
-function Pill({
-	value,
-	label,
-	type,
-}: {
-	value: number;
-	label: string;
-	type: keyof typeof variants;
-}) {
-	return (
-		<span
-			className={
-				"sc-severity inline-flex items-center gap-1 px-2 py-0.5 text-[11px] " +
-				variants[type]
-			}
-		>
-			{label} <strong>{value}</strong>
-		</span>
-	);
+function Pill({ value, label, type }: { value: number; label: string; type: keyof typeof variants }) {
+  return <Badge variant="custom" className={variants[type]}>{label} <strong>{value}</strong></Badge>;
 }
 function Metric({
 	title,
@@ -223,6 +210,7 @@ function DependencyGraph({ sbom }: { sbom: SbomSummary }) {
 export function Dashboard() {
 	const [section, setSection] = useState<Section>("overview");
 	const [mobileMenu, setMobileMenu] = useState(false);
+	const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 	const [repos, setRepos] = useState<Repository[]>([]);
 	const [viewer, setViewer] = useState("");
 	const [selected, setSelected] = useState<string[]>([]);
@@ -396,16 +384,28 @@ export function Dashboard() {
 		[insights],
 	);
 	const monitored = repos.filter((repo) => selected.includes(repo.fullName));
-	const displayed = repos.filter(
-		(repo) =>
-			(section === "repositories" || selected.includes(repo.fullName)) &&
-			(repo.fullName.toLowerCase().includes(query.toLowerCase()) ||
-				(repo.description ?? "")
-					.toLowerCase()
-					.includes(query.toLowerCase())) &&
-			(filter === "all" ||
-				security(insightMap.get(repo.fullName)) === filter),
-	);
+	const displayed = repos
+		.filter(
+			(repo) =>
+				(section === "repositories" || selected.includes(repo.fullName)) &&
+				(repo.fullName.toLowerCase().includes(query.toLowerCase()) ||
+					(repo.description ?? "")
+						.toLowerCase()
+						.includes(query.toLowerCase())) &&
+				(filter === "all" ||
+					security(insightMap.get(repo.fullName)) === filter),
+		)
+		.sort((a, b) => {
+			const insightA = insightMap.get(a.fullName);
+			const insightB = insightMap.get(b.fullName);
+			// A provisional zero means "not verified", not "most vulnerable".
+			// Put repositories without a confirmed Dependabot response last.
+			const verifiedA = insightA?.alerts != null;
+			const verifiedB = insightB?.alerts != null;
+			if (verifiedA !== verifiedB) return verifiedA ? -1 : 1;
+			const difference = score(insightA) - score(insightB);
+			return difference || a.fullName.localeCompare(b.fullName, "pt-BR");
+		});
 	const vulnerabilities = monitored.reduce(
 		(sum, repo) => sum + (insightMap.get(repo.fullName)?.alerts ?? 0),
 		0,
@@ -435,6 +435,21 @@ export function Dashboard() {
 		void refresh(repos, next);
 	}
 
+
+	useEffect(() => {
+		try {
+			setSidebarCollapsed(localStorage.getItem(SIDEBAR_STORAGE) === "true");
+		} catch { /* Local storage may be disabled. */ }
+	}, []);
+
+	function toggleSidebar() {
+		setSidebarCollapsed((previous) => {
+			const next = !previous;
+			try { localStorage.setItem(SIDEBAR_STORAGE, String(next)); } catch { /* ignore */ }
+			return next;
+		});
+	}
+
 	async function logout() {
 		await fetch("/api/auth/logout", { method: "POST" });
 		window.location.assign("/login");
@@ -451,7 +466,8 @@ export function Dashboard() {
 			)}
 			<aside
 				className={
-					"sc-sidebar fixed inset-y-0 left-0 z-40 flex w-60 flex-col border-r border-(--sc-border) bg-(--sc-sidebar) p-4 transition-transform lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 " +
+					"sc-sidebar fixed inset-y-0 left-0 z-40 w-60 flex flex-col border-r border-(--sc-border) bg-(--sc-sidebar) p-4 transition-[width,transform] lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 " +
+					(sidebarCollapsed ? "lg:w-[72px] " : "lg:w-60 ") +
 					(mobileMenu ? "translate-x-0" : "-translate-x-full")
 				}
 			>
@@ -459,7 +475,7 @@ export function Dashboard() {
 					<div className="flex size-9 items-center justify-center rounded-xl border border-(--sc-border) bg-(--sc-soft)">
 						<ShieldCheck className="size-5" />
 					</div>
-					<div>
+					<div className={sidebarCollapsed ? "lg:hidden" : ""}>
 						<strong className="text-sm tracking-tight">
 							sitecare.
 						</strong>
@@ -474,7 +490,7 @@ export function Dashboard() {
 						<X className="size-4" />
 					</button>
 				</div>
-				<p className="mb-2 px-3 text-[10px] font-semibold uppercase tracking-wider text-(--sc-muted)">
+				<p className={"mb-2 px-3 text-[10px] font-semibold uppercase tracking-wider text-(--sc-muted) " + (sidebarCollapsed ? "lg:hidden" : "")}>
 					Workspace
 				</p>
 				<nav className="space-y-1">
@@ -499,8 +515,10 @@ export function Dashboard() {
 					).map(({ key, text, icon: Icon }) => (
 						<button
 							key={key}
+							title={sidebarCollapsed ? text : undefined}
+							aria-label={text}
 							className={
-								"flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-2 text-left text-xs " +
+								"flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-2 text-left text-xs " + (sidebarCollapsed ? "lg:justify-center lg:px-2 " : "") +
 								(section === key
 									? "bg-(--sc-soft) font-semibold text-(--sc-text)"
 									: "text-(--sc-muted) hover:bg-(--sc-soft) hover:text-(--sc-text)")
@@ -512,29 +530,32 @@ export function Dashboard() {
 								setFilter("all");
 							}}
 						>
-							<Icon className="size-4" />
-							{text}
+							<Icon className="size-4 shrink-0" />
+							<span className={sidebarCollapsed ? "lg:hidden" : ""}>{text}</span>
 						</button>
 					))}
 				</nav>
 				<div className="mt-auto border-t border-(--sc-border) pt-4">
-					<p className="truncate px-3 text-xs font-semibold">
+					<p className={"truncate px-3 text-xs font-semibold " + (sidebarCollapsed ? "lg:hidden" : "")}>
 						{viewer || "GitHub"}
 					</p>
-					<p className="mt-1 px-3 text-[11px] text-(--sc-muted)">
+					<p className={"mt-1 px-3 text-[11px] text-(--sc-muted) " + (sidebarCollapsed ? "lg:hidden" : "")}>
 						Workspace privado
 					</p>
 					<button
 						onClick={() => void logout()}
-						className="mt-4 flex w-full cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-xs text-(--sc-muted) hover:bg-(--sc-soft)"
+						className={"mt-4 flex w-full cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-xs text-(--sc-muted) hover:bg-(--sc-soft) " + (sidebarCollapsed ? "lg:justify-center lg:px-2" : "")}
 					>
-						<LogOut className="size-4" /> Sair
+						<LogOut className="size-4 shrink-0" /> <span className={sidebarCollapsed ? "lg:hidden" : ""}>Sair</span>
 					</button>
 				</div>
 			</aside>
 			<div className="min-w-0 flex-1">
 				<header className="sc-border flex h-14 items-center justify-between border-b px-5 lg:px-7">
 					<div className="flex items-center gap-3 text-xs">
+            <button type="button" onClick={toggleSidebar} aria-label={sidebarCollapsed ? "Expandir barra lateral" : "Recolher barra lateral"} title={sidebarCollapsed ? "Expandir barra lateral" : "Recolher barra lateral"} className="hidden size-8 items-center justify-center rounded-lg hover:bg-(--sc-soft) lg:inline-flex">
+              {sidebarCollapsed ? <PanelLeftOpen className="size-4" /> : <PanelLeftClose className="size-4" />}
+            </button>
 						<button
 							onClick={() => setMobileMenu(true)}
 							className="lg:hidden"
@@ -580,7 +601,7 @@ export function Dashboard() {
 							disabled={checking || loading}
 							variant="outline"
 							size="sm"
-							className="border-(--sc-border) bg-(--sc-soft) text-(--sc-text) hover:bg-(--sc-soft)"
+							
 						>
 							{checking ? (
 								<LoaderCircle className="size-3 animate-spin" />
@@ -845,7 +866,7 @@ function Row({
 	insight?: RepositoryInsight;
 	scan?: Scan;
 	sbom?: SbomSummary;
-	sc: number | null;
+	sc: number;
 	open: boolean;
 	selected: boolean;
 	select: () => void;
@@ -1076,20 +1097,20 @@ function Row({
 					)}
 				</td>
 				<td className="px-3 py-3">
-					<span
+					<Badge
+						variant="custom"
+						title={insight?.alerts === null || !insight ? "Score provisório (0): alertas indisponíveis" : insight.truncatedAlerts ? "Score estimado com dados parciais" : "Score estimado de 0 a 100, baseado nas severidades do Dependabot"}
 						className={
-							"inline-flex min-w-9 justify-center rounded-md px-2 py-1 text-[11px] font-semibold " +
-							(sc === null
-								? "sc-score-unknown"
-								: sc < 50
-									? "sc-score-critical"
+							"min-w-9 justify-center font-semibold " +
+							(sc < 50
+									? variants.critical
 									: sc < 80
-										? "sc-score-warning"
-										: "sc-score-healthy")
+										? variants.high
+										: variants.low)
 						}
 					>
-						{sc === 100 ? "100*" : (sc ?? "N/D")}
-					</span>
+						{sc === 100 ? "100*" : sc}
+					</Badge>
 				</td>
 				<td className="px-3 py-3 text-[11px] text-(--sc-muted)">
 					{insight
@@ -1111,7 +1132,7 @@ function Row({
 					<button
 						aria-label={"Detalhes de " + repo.fullName}
 						aria-expanded={open}
-						className="cursor-pointer rounded-md p-1 hover:bg-(--sc-hover)"
+						className="sc-btn sc-btn--ghost cursor-pointer rounded-lg p-1"
 						onClick={toggle}
 					>
 						<ChevronDown
@@ -1135,7 +1156,7 @@ function Row({
 									<Button
 										size="sm"
 										variant="outline"
-										className="h-8 border-(--sc-border) bg-(--sc-soft) text-(--sc-text) hover:bg-[#e6e6e8]"
+										
 										disabled={!selected}
 										onClick={scanNow}
 									>
@@ -1225,7 +1246,7 @@ function Row({
 										))}
 										<button
 											onClick={() => setGraph(!graph)}
-											className="cursor-pointer text-xs text-(--sc-text) underline"
+											className="sc-btn sc-btn--link text-xs"
 										>
 											{graph
 												? "Ocultar dependency graph"
@@ -1254,7 +1275,7 @@ function Row({
 												disabled={auditing}
 												size="sm"
 												variant="outline"
-												className="h-8 border-(--sc-border) bg-(--sc-soft) text-(--sc-text) hover:bg-[#e6e6e8]"
+												
 											>
 												{auditing ? (
 													<LoaderCircle className="size-3 animate-spin" />
@@ -1471,16 +1492,7 @@ function Row({
 													rel="noreferrer"
 													className="sc-panel flex items-start gap-2 rounded-xl border p-3 text-xs hover:opacity-80"
 												>
-													<span
-														className={
-															"sc-severity shrink-0 px-2 py-1 text-[10px] " +
-															variants[
-																alert.severity
-															]
-														}
-													>
-														{alert.severity}
-													</span>
+													<Badge variant="custom" className={variants[alert.severity]}>{alert.severity}</Badge>
 													<span className="min-w-0 flex-1">
 														<strong className="block text-(--sc-text)">
 															{alert.packageName}

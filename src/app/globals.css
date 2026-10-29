@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 :root,
 html[data-theme="light"] {
@@ -51,7 +52,7 @@ html[data-theme="dark"] {
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: "Google Sans", Arial, sans-serif;
+  --font-sans: var(--font-google-sans), Arial, sans-serif;
   --font-mono: var(--font-geist-mono);
 }
 
@@ -61,7 +62,7 @@ body {
   margin: 0;
   background: var(--sc-bg);
   color: var(--sc-text);
-  font-family: "Google Sans", Arial, sans-serif;
+  font-family: var(--font-google-sans), Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 button, input, select { font: inherit; }
@@ -74,7 +75,6 @@ a { text-decoration: none; }
   color: var(--sc-text);
   letter-spacing: -0.015em;
 }
-.sitecare-apple button:not([aria-label]),
 .sitecare-apple select,
 .sitecare-apple input:not([type="checkbox"]):not([type="file"]) {
   border-radius: 9999px;
@@ -161,3 +161,36 @@ html[data-theme="dark"] select option { color: var(--sc-text); background: var(-
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
 }
+
+/* shadcn-style variants: a soft destructive pill matching the reference. */
+.sc-btn { cursor:pointer; border:1px solid transparent; }
+.sc-btn:focus-visible { outline:2px solid var(--sc-blue); outline-offset:2px; }
+.sc-btn:disabled { cursor:not-allowed; }
+.sc-btn--default { background:var(--sc-blue-button); color:#ffffff; }
+.sc-btn--default:hover:not(:disabled) { filter:brightness(1.1); }
+.sc-btn--secondary { background:var(--sc-soft); color:var(--sc-text); }
+.sc-btn--secondary:hover:not(:disabled) { background:var(--sc-hover); }
+.sc-btn--outline { background:var(--sc-surface); color:var(--sc-text); border-color:var(--sc-border); }
+.sc-btn--outline:hover:not(:disabled) { background:var(--sc-soft); }
+.sc-btn--ghost { background:transparent; color:var(--sc-text); }
+.sc-btn--ghost:hover:not(:disabled) { background:var(--sc-soft); }
+.sc-btn--link { background:transparent; color:var(--sc-blue); text-underline-offset:4px; }
+.sc-btn--link:hover:not(:disabled) { text-decoration:underline; }
+.sc-btn--destructive { background:rgba(255,43,58,.16); color:#ef3345; }
+.sc-btn--destructive:hover:not(:disabled) { background:rgba(255,43,58,.24); }
+html[data-theme="dark"] .sc-btn--destructive { background:#37191d; color:#ff4656; }
+html[data-theme="dark"] .sc-btn--destructive:hover:not(:disabled) { background:#452024; }
+
+/* Colored action buttons use shadcn-style badge surfaces in both themes. */
+.sc-btn[data-variant="blue"], .sc-btn[data-variant="green"], .sc-btn[data-variant="sky"], .sc-btn[data-variant="purple"], .sc-btn[data-variant="red"] { border-color: transparent; }
+
+/* shadcn custom-color badges: softly tinted surfaces and vivid foregrounds. */
+.sc-badge-critical { background: #ff2b3a1a; color: #c91829; }
+.sc-badge-high { background: #ff682c1c; color: #b9440c; }
+.sc-badge-medium { background: #ffb82927; color: #845600; }
+.sc-badge-low { background: #beff5033; color: #426c00; }
+.sc-badge-unknown { background: var(--sc-soft); color: var(--sc-muted); }
+html[data-theme="dark"] .sc-badge-critical { background: #ff2b3a24; color: #ff2b3a; }
+html[data-theme="dark"] .sc-badge-high { background: #ff682c24; color: #ff682c; }
+html[data-theme="dark"] .sc-badge-medium { background: #ffb82924; color: #ffb829; }
+html[data-theme="dark"] .sc-badge-low { background: #beff5020; color: #beff50; }

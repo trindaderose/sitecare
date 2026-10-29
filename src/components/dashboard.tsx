@@ -454,7 +454,7 @@ export function Dashboard() {
 			)}
 			<aside
 				className={
-					"sc-sidebar fixed inset-y-0 left-0 z-40 flex flex-col border-r border-(--sc-border) bg-(--sc-sidebar) p-4 transition-transform lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 " +
+					"sc-sidebar fixed inset-y-0 left-0 z-40 w-60 flex flex-col border-r border-(--sc-border) bg-(--sc-sidebar) p-4 transition-[width,transform] lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 " +
 					(sidebarCollapsed ? "lg:w-[72px] " : "lg:w-60 ") +
 					(mobileMenu ? "translate-x-0" : "-translate-x-full")
 				}
@@ -1089,16 +1089,14 @@ function Row({
 						variant="custom"
 						className={
 							"min-w-9 justify-center font-semibold " +
-							(false
-								? variants.unknown
-								: sc < 50
+							(sc < 50
 									? variants.critical
 									: sc < 80
 										? variants.high
 										: variants.low)
 						}
 					>
-						{sc === 100 ? "100*" : (sc ?? "N/D")}
+						{sc === 100 ? "100*" : sc}
 					</Badge>
 				</td>
 				<td className="px-3 py-3 text-[11px] text-(--sc-muted)">

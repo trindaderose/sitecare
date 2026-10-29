@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  Activity, AlertTriangle, ArrowUpRight, Check, ChevronDown, CircleHelp,
-  GitBranch, Github, LoaderCircle, LogOut, RefreshCw, Search, ShieldCheck, X,
+  Activity, AlertTriangle, ArrowUpRight, Check, ChevronDown,
+  Github, LoaderCircle, LogOut, RefreshCw, Search, ShieldCheck,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -44,7 +44,6 @@ function score(insight: RepositoryInsight | undefined): number | null {
 
 function Graph({ summary }: { summary: SbomSummary }) {
   const packages = summary.packages.slice(0, 18);
-  const byId = new Map(packages.map((pkg) => [pkg.id, pkg]));
   const nodes = packages.map((pkg, index) => {
     const angle = (index / Math.max(1, packages.length)) * Math.PI * 2;
     const radius = packages.length < 8 ? 105 : 133;

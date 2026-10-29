@@ -384,16 +384,28 @@ export function Dashboard() {
 		[insights],
 	);
 	const monitored = repos.filter((repo) => selected.includes(repo.fullName));
-	const displayed = repos.filter(
-		(repo) =>
-			(section === "repositories" || selected.includes(repo.fullName)) &&
-			(repo.fullName.toLowerCase().includes(query.toLowerCase()) ||
-				(repo.description ?? "")
-					.toLowerCase()
-					.includes(query.toLowerCase())) &&
-			(filter === "all" ||
-				security(insightMap.get(repo.fullName)) === filter),
-	);
+	const displayed = repos
+		.filter(
+			(repo) =>
+				(section === "repositories" || selected.includes(repo.fullName)) &&
+				(repo.fullName.toLowerCase().includes(query.toLowerCase()) ||
+					(repo.description ?? "")
+						.toLowerCase()
+						.includes(query.toLowerCase())) &&
+				(filter === "all" ||
+					security(insightMap.get(repo.fullName)) === filter),
+		)
+		.sort((a, b) => {
+			const insightA = insightMap.get(a.fullName);
+			const insightB = insightMap.get(b.fullName);
+			// A provisional zero means "not verified", not "most vulnerable".
+			// Put repositories without a confirmed Dependabot response last.
+			const verifiedA = insightA?.alerts != null;
+			const verifiedB = insightB?.alerts != null;
+			if (verifiedA !== verifiedB) return verifiedA ? -1 : 1;
+			const difference = score(insightA) - score(insightB);
+			return difference || a.fullName.localeCompare(b.fullName, "pt-BR");
+		});
 	const vulnerabilities = monitored.reduce(
 		(sum, repo) => sum + (insightMap.get(repo.fullName)?.alerts ?? 0),
 		0,

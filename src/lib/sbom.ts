@@ -139,7 +139,7 @@ export async function requestSbom(fullName: string, reportId?: string): Promise<
       const location = response.headers.get("location");
       if (!location) return { status: "error", message: "Relatório concluído, mas sem endereço de download." };
       const downloadUrl = new URL(location);
-      if (downloadUrl.protocol !== "https:" || !/(^|\\.)githubusercontent\\.com$/.test(downloadUrl.hostname)) {
+      if (downloadUrl.protocol !== "https:" || !/(^|\.)githubusercontent\.com$/.test(downloadUrl.hostname)) {
         return { status: "error", message: "Download do relatório recusado por segurança: domínio inesperado." };
       }
       const download = await fetch(downloadUrl.href, { cache: "no-store", signal: AbortSignal.timeout(15000) });

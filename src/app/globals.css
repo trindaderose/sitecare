@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 :root,
 html[data-theme="light"] {
@@ -162,7 +163,7 @@ html[data-theme="dark"] select option { color: var(--sc-text); background: var(-
 }
 
 /* shadcn-style variants: a soft destructive pill matching the reference. */
-.sc-btn { cursor:pointer; color:var(--sc-text); border:1px solid transparent; }
+.sc-btn { cursor:pointer; border:1px solid transparent; }
 .sc-btn:focus-visible { outline:2px solid var(--sc-blue); outline-offset:2px; }
 .sc-btn:disabled { cursor:not-allowed; }
 .sc-btn--default { background:var(--sc-blue-button); color:#ffffff; }
@@ -179,3 +180,6 @@ html[data-theme="dark"] select option { color: var(--sc-text); background: var(-
 .sc-btn--destructive:hover:not(:disabled) { background:rgba(255,43,58,.24); }
 html[data-theme="dark"] .sc-btn--destructive { background:#37191d; color:#ff4656; }
 html[data-theme="dark"] .sc-btn--destructive:hover:not(:disabled) { background:#452024; }
+
+/* Colored action buttons use shadcn-style badge surfaces in both themes. */
+.sc-btn[data-variant="blue"], .sc-btn[data-variant="green"], .sc-btn[data-variant="sky"], .sc-btn[data-variant="purple"], .sc-btn[data-variant="red"] { border-color: transparent; }

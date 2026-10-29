@@ -1087,6 +1087,7 @@ function Row({
 				<td className="px-3 py-3">
 					<Badge
 						variant="custom"
+						title={insight?.alerts === null || !insight ? "Score provisório (0): alertas indisponíveis" : insight.truncatedAlerts ? "Score estimado com dados parciais" : "Score estimado de 0 a 100, baseado nas severidades do Dependabot"}
 						className={
 							"min-w-9 justify-center font-semibold " +
 							(sc < 50

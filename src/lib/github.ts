@@ -2,6 +2,7 @@ import type {
   Repository,
   RepositoryInsight,
   SecurityAlert,
+  SecurityCheckState,
   WorkflowState,
 } from "@/types/github";
 
@@ -131,6 +132,18 @@ export async function inspectRepository(fullName: string, defaultBranch: string)
   ]);
 
   const errors: string[] = [];
+  const securityState: SecurityCheckState =
+    alertsResponse.ok && Array.isArray(alertsResponse.data)
+      ? "available"
+      : !alertsResponse.ok && (alertsResponse.status === 403 || alertsResponse.status === 404)
+        ? "access_required"
+        : !alertsResponse.ok && alertsResponse.status === 429
+          ? "rate_limited"
+          : "unavailable";
+  const security = {
+    state: securityState,
+    httpStatus: alertsResponse.ok ? 200 : alertsResponse.status,
+  };
   let alerts: number | null = null;
   let truncatedAlerts = false;
   let topAlerts: SecurityAlert[] = [];
@@ -149,7 +162,13 @@ export async function inspectRepository(fullName: string, defaultBranch: string)
     low = parsed.filter((alert) => alert.severity === "low").length;
     topAlerts = parsed.slice(0, 6);
   } else {
-    errors.push("Alertas do Dependabot indisponíveis. Confira as permissões e se o recurso está ativo.");
+    if (securityState === "access_required") {
+      errors.push("Dependabot indisponível (HTTP " + security.httpStatus + "). Verifique Dependabot alerts nas configurações do repositório e a permissão Dependabot alerts: Read no token.");
+    } else if (securityState === "rate_limited") {
+      errors.push("Limite de requisições da API do GitHub atingido (HTTP 429). Tente novamente mais tarde.");
+    } else {
+      errors.push("Não foi possível consultar o Dependabot" + (security.httpStatus ? " (HTTP " + security.httpStatus + ")" : "") + ".");
+    }
   }
 
   let workflowState: WorkflowState = "unknown";
@@ -196,6 +215,7 @@ export async function inspectRepository(fullName: string, defaultBranch: string)
 
   return {
     fullName,
+    security,
     alerts,
     truncatedAlerts,
     critical,

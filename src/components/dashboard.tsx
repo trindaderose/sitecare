@@ -44,11 +44,11 @@ type Filter = "all" | "attention" | "healthy" | "unknown";
 const KEY = "sitecare:selected-repositories:v1";
 const LIMIT = 100;
 const variants = {
-  critical: "sc-badge-critical",
-  high: "sc-badge-high",
-  medium: "sc-badge-medium",
-  low: "sc-badge-low",
-  unknown: "sc-badge-unknown",
+  critical: "bg-[#ff2b3a]/10 text-[#c91829] dark:bg-[#ff2b3a]/15 dark:text-[#ff2b3a]",
+  high: "bg-[#ff682c]/10 text-[#b9440c] dark:bg-[#ff682c]/15 dark:text-[#ff682c]",
+  medium: "bg-[#ffb829]/15 text-[#845600] dark:bg-[#ffb829]/15 dark:text-[#ffb829]",
+  low: "bg-[#beff50]/20 text-[#426c00] dark:bg-[#beff50]/15 dark:text-[#beff50]",
+  unknown: "bg-[var(--sc-soft)] text-[var(--sc-muted)]",
 } as const;
 
 async function read<T>(url: string, init?: RequestInit): Promise<T> {

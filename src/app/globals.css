@@ -52,7 +52,7 @@ html[data-theme="dark"] {
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: "Google Sans", Arial, sans-serif;
+  --font-sans: var(--font-google-sans), Arial, sans-serif;
   --font-mono: var(--font-geist-mono);
 }
 
@@ -62,7 +62,7 @@ body {
   margin: 0;
   background: var(--sc-bg);
   color: var(--sc-text);
-  font-family: "Google Sans", Arial, sans-serif;
+  font-family: var(--font-google-sans), Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 button, input, select { font: inherit; }

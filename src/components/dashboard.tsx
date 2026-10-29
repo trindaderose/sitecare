@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { OverviewResponse, RepositoriesResponse, Repository, RepositoryInsight } from "@/types/github";
 import type { SbomResponse, SbomSummary } from "@/types/sbom";
+import type { NpmAuditResult } from "@/types/npm-audit";
 
 type Scan = { status: "idle" | "pending" | "ready" | "error"; reportId?: string; summary?: SbomSummary; message?: string; scannedAt?: string };
 type Section = "overview" | "repositories" | "settings";
@@ -89,6 +90,8 @@ export function Dashboard() {
   const [selected, setSelected] = useState<string[]>([]);
   const [insights, setInsights] = useState<RepositoryInsight[]>([]);
   const [scans, setScans] = useState<Record<string, Scan>>({});
+  const [audits, setAudits] = useState<Record<string, NpmAuditResult>>({});
+  const [auditing, setAuditing] = useState<string | null>(null);
   const scanRef = useRef<Record<string, Scan>>({});
   const activeScan = useRef(new Set<string>());
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -152,6 +155,16 @@ export function Dashboard() {
     })();
     return () => { mounted = false; };
   }, [refresh]);
+
+  const auditOne = useCallback(async (repo: Repository) => {
+    setAuditing(repo.fullName);
+    try {
+      const result = await read<NpmAuditResult>("/api/github/npm-audit", post({ fullName: repo.fullName, defaultBranch: repo.defaultBranch }));
+      setAudits((old) => ({ ...old, [repo.fullName]: result }));
+    } catch (cause) {
+      setAudits((old) => ({ ...old, [repo.fullName]: { status: "error", message: cause instanceof Error ? cause.message : "Falha na auditoria." } }));
+    } finally { setAuditing(null); }
+  }, []);
 
   const insightMap = useMemo(() => new Map(insights.map((item) => [item.fullName, item])), [insights]);
   const monitored = repos.filter((repo) => selected.includes(repo.fullName));
@@ -225,7 +238,7 @@ export function Dashboard() {
                     const sbom = scan?.summary;
                     const sc = score(insight);
                     const open = expanded === repo.fullName;
-                    return <Row key={repo.fullName} repo={repo} insight={insight} scan={scan} sbom={sbom} sc={sc} open={open} selected={selected.includes(repo.fullName)} select={() => toggle(repo.fullName)} toggle={() => setExpanded(open ? null : repo.fullName)} scanNow={() => void scanOne(repo.fullName)} />;
+                    return <Row key={repo.fullName} repo={repo} insight={insight} scan={scan} sbom={sbom} sc={sc} open={open} selected={selected.includes(repo.fullName)} select={() => toggle(repo.fullName)} toggle={() => setExpanded(open ? null : repo.fullName)} scanNow={() => void scanOne(repo.fullName)} audit={audits[repo.fullName]} auditing={auditing === repo.fullName} auditNow={() => void auditOne(repo)} onImportAudit={(value) => setAudits((old) => ({ ...old, [repo.fullName]: value }))} />;
                   })}
                 </tbody>
               </table>
@@ -240,12 +253,36 @@ export function Dashboard() {
   </div>;
 }
 
-function Row({ repo, insight, scan, sbom, sc, open, selected, select, toggle, scanNow }: {
+function Row({ repo, insight, scan, sbom, sc, open, selected, select, toggle, scanNow, audit, auditing, auditNow, onImportAudit }: {
   repo: Repository; insight?: RepositoryInsight; scan?: Scan; sbom?: SbomSummary; sc: number | null;
   open: boolean; selected: boolean; select: () => void; toggle: () => void; scanNow: () => void;
+  audit?: NpmAuditResult; auditing: boolean; auditNow: () => void; onImportAudit: (value: NpmAuditResult) => void;
 }) {
   const [graph, setGraph] = useState(false);
+  const [importError, setImportError] = useState("");
   const state = security(insight);
+  async function importLocal(file: File | undefined) {
+    if (!file) return;
+    setImportError("");
+    if (file.size > 3_000_000) { setImportError("Arquivo acima de 3 MB."); return; }
+    try {
+      const payload: unknown = JSON.parse(await file.text()) as unknown;
+      if (typeof payload !== "object" || payload === null || !("metadata" in payload)) throw new Error("Formato de audit inválido.");
+      const metadata = payload.metadata;
+      if (typeof metadata !== "object" || metadata === null || !("vulnerabilities" in metadata)) throw new Error("Resumo de vulnerabilidades ausente.");
+      const raw = metadata.vulnerabilities;
+      if (typeof raw !== "object" || raw === null) throw new Error("Contagens ausentes.");
+      const values = raw as Record<string, unknown>;
+      const get = (key: string) => typeof values[key] === "number" ? values[key] as number : 0;
+      const critical = get("critical"), high = get("high"), moderate = get("moderate"), low = get("low"), info = get("info");
+      onImportAudit({
+        status: "ready", source: "local", critical, high, moderate, low, info,
+        total: critical + high + moderate + low + info,
+        findings: [], scannedPackages: null, totalInstalled: null, revision: null, partial: false,
+        note: "Importado de npm audit --json. Processado apenas no navegador, sem envio do arquivo.",
+      });
+    } catch (cause) { setImportError(cause instanceof Error ? cause.message : "Erro ao importar arquivo."); }
+  }
   return <>
     <tr className="border-t border-[#2a2a2a] hover:bg-[#1d1d1d]">
       <td className="px-4 py-3"><input type="checkbox" aria-label={"Monitorar " + repo.fullName} checked={selected} onChange={select} className="size-3.5 accent-zinc-200" /></td>
@@ -253,7 +290,7 @@ function Row({ repo, insight, scan, sbom, sc, open, selected, select, toggle, sc
       <td className="px-3 py-3"><div className="flex min-w-[175px] flex-wrap gap-1">{insight?.alerts !== null && insight ? <><Pill type="critical" label="C" value={insight.critical} /><Pill type="high" label="H" value={insight.high} /><Pill type="medium" label="M" value={insight.medium} /><Pill type="low" label="L" value={insight.low} /></> : <span className="text-zinc-500">Indisponível</span>}</div></td>
       <td className="px-3 py-3 font-medium">{sbom?.total ?? "—"}</td>
       <td className="px-3 py-3">{sbom?.outdated ? <span title={sbom.outdated.checked + " pacotes npm comparados"}>{sbom.outdated.count}{sbom.outdated.checked < sbom.outdated.eligible ? "+" : ""} <span className="text-zinc-500">/ {sbom.outdated.checked}</span></span> : "N/D"}</td>
-      <td className="px-3 py-3"><span className={"inline-flex min-w-9 justify-center rounded-md px-2 py-1 text-[11px] font-semibold " + (sc === null ? "bg-zinc-800 text-zinc-400" : sc < 50 ? "bg-red-500/15 text-red-400" : sc < 80 ? "bg-amber-500/15 text-amber-400" : "bg-emerald-500/15 text-emerald-400")}>{sc ?? "N/D"}</span></td>
+      <td className="px-3 py-3"><span className={"inline-flex min-w-9 justify-center rounded-md px-2 py-1 text-[11px] font-semibold " + (sc === null ? "bg-zinc-800 text-zinc-400" : sc < 50 ? "bg-red-500/15 text-red-400" : sc < 80 ? "bg-amber-500/15 text-amber-400" : "bg-emerald-500/15 text-emerald-400")}>{sc === 100 ? "100*" : sc ?? "N/D"}</span></td>
       <td className="px-3 py-3 text-[11px] text-zinc-400">{insight ? insight.workflow.state === "none" ? "Sem workflows" : insight.workflow.state === "success" ? "Sucesso" : insight.workflow.state === "failure" ? "Falhou" : insight.workflow.state === "unknown" ? "Indisponível" : insight.workflow.state : "Aguardando"}</td>
       <td className="whitespace-nowrap px-3 py-3 text-[11px] text-zinc-400">{humanDate(insight?.latestCommitAt)}</td>
       <td className="px-3 py-3"><button aria-label={"Detalhes de " + repo.fullName} aria-expanded={open} className="cursor-pointer rounded-md p-1 hover:bg-zinc-700" onClick={toggle}><ChevronDown className={"size-4 transition-transform " + (open ? "rotate-180" : "")} /></button></td>
@@ -272,7 +309,35 @@ function Row({ repo, insight, scan, sbom, sc, open, selected, select, toggle, sc
             {graph && <DependencyGraph sbom={sbom} />}
           </> : <p className="text-xs text-zinc-500">Execute Scan Now para obter o Dependency Graph e comparar pacotes npm.</p>}
         </section>
-        <section><h3 className="mb-3 text-xs font-semibold">Vulnerabilidades e atividade</h3><div className="space-y-2">
+        <section>
+          <div className="mb-4 rounded-lg border border-zinc-800 p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-xs font-semibold">Auditoria npm</h3>
+              <div className="flex gap-2">
+                <Button onClick={auditNow} disabled={auditing} size="sm" variant="outline" className="h-8 border-zinc-700 bg-zinc-800 text-zinc-100 hover:bg-zinc-700">
+                  {auditing ? <LoaderCircle className="size-3 animate-spin" /> : <ShieldAlert className="size-3" />} Auditar lockfile
+                </Button>
+                <label className="cursor-pointer rounded-md border border-zinc-700 bg-zinc-800 px-2 py-2 text-[11px] hover:bg-zinc-700">
+                  Importar audit local
+                  <input type="file" accept=".json,application/json" className="sr-only" onChange={(event) => void importLocal(event.target.files?.[0])} />
+                </label>
+              </div>
+            </div>
+            {audit?.status === "ready" ? <div className="mt-3 space-y-2">
+              <p className="text-xs text-zinc-300">{audit.source === "local" ? "npm audit local" : "npm Registry, lockfile GitHub"}: <strong>{audit.total}</strong> ocorrência(s)</p>
+              <div className="flex flex-wrap gap-1">
+                <Pill type="critical" label="Críticas" value={audit.critical} />
+                <Pill type="high" label="Altas" value={audit.high} />
+                <Pill type="medium" label="Moderadas" value={audit.moderate} />
+                <Pill type="low" label="Baixas" value={audit.low} />
+              </div>
+              <p className="text-[11px] leading-5 text-zinc-500">{audit.note}</p>
+              {audit.findings.slice(0, 6).map((finding, index) => <p className="text-[11px] text-zinc-400" key={finding.packageName + index}>{finding.packageName}: {finding.title}</p>)}
+            </div> : audit && <p className="mt-2 text-xs text-amber-400">{audit.message}</p>}
+            {importError && <p role="alert" className="mt-2 text-xs text-red-400">{importError}</p>}
+            <p className="mt-2 text-[11px] text-zinc-500">Gere localmente: npm audit --json &gt; audit.json. Os resultados podem diferir do Dependabot.</p>
+          </div>
+          <h3 className="mb-3 text-xs font-semibold">Vulnerabilidades do Dependabot e atividade</h3><div className="space-y-2">
           {insight?.topAlerts.length ? insight.topAlerts.slice(0, 5).map((alert) => <a key={alert.number} href={alert.url} target="_blank" rel="noreferrer" className="flex items-start gap-2 rounded-lg border border-zinc-800 p-2 text-xs hover:bg-zinc-800"><span className={"shrink-0 rounded border px-1.5 py-0.5 text-[10px] " + variants[alert.severity]}>{alert.severity}</span><span className="min-w-0"><strong className="block">{alert.packageName}</strong><span className="text-zinc-400">{alert.summary}</span></span><ArrowUpRight className="ml-auto size-3 shrink-0" /></a>) : <p className="text-xs text-zinc-500">{state === "healthy" ? "Nenhum alerta aberto." : "Alertas não disponíveis."}</p>}
           {insight?.errors.map((message) => <p className="text-xs text-amber-400" key={message}>{message}</p>)}
           <div className="border-t border-zinc-800 pt-3 text-xs text-zinc-400"><p>Último commit: {insight?.latestCommitMessage ?? "Não disponível"}</p><p className="mt-1">Última leitura do SBOM: {humanDate(scan?.scannedAt)}</p>{insight?.workflow.url && <a href={insight.workflow.url} target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-1 underline">Ver workflow <ArrowUpRight className="size-3" /></a>}</div>

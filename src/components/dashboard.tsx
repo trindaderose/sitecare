@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { ThemeToggle } from "@/components/theme-toggle";
 import type { OverviewResponse, RepositoriesResponse, Repository, RepositoryInsight } from "@/types/github";
 import type { SbomResponse, SbomSummary } from "@/types/sbom";
 import type { NpmAuditResult } from "@/types/npm-audit";
@@ -56,7 +57,7 @@ function Pill({ value, label, type }: { value: number; label: string; type: keyo
   return <span className={"inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium " + variants[type]}>{label} <strong>{value}</strong></span>;
 }
 function Metric({ title, value, hint, icon: Icon }: { title: string; value: string; hint: string; icon: typeof Package }) {
-  return <div className="rounded-[20px] border border-[#e6e6e8] bg-white p-4">
+  return <div className="sc-panel rounded-[20px] border p-4">
     <div className="flex items-start justify-between gap-2"><span className="text-xs text-[#707070]">{title}</span><Icon className="size-4 text-[#86868b]" /></div>
     <div className="mt-3 text-2xl font-semibold tracking-tight text-[#1d1d1f]">{value}</div>
     <p className="mt-1 text-[11px] text-[#86868b]">{hint}</p>
@@ -192,7 +193,7 @@ export function Dashboard() {
 
   return <div className="sitecare-apple min-h-screen text-zinc-900 lg:flex">
     {mobileMenu && <button aria-label="Fechar menu" onClick={() => setMobileMenu(false)} className="fixed inset-0 z-30 bg-black/60 lg:hidden" />}
-    <aside className={"fixed inset-y-0 left-0 z-40 flex w-60 flex-col border-r border-[#e6e6e8] bg-[#fafafc] p-4 transition-transform lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 " + (mobileMenu ? "translate-x-0" : "-translate-x-full")}>
+    <aside className={"sc-sidebar fixed inset-y-0 left-0 z-40 flex w-60 flex-col border-r border-[#e6e6e8] bg-[#fafafc] p-4 transition-transform lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 " + (mobileMenu ? "translate-x-0" : "-translate-x-full")}>
       <div className="mb-9 flex items-center gap-3 px-2 py-1"><div className="flex size-9 items-center justify-center rounded-xl border border-[#d6d6d6] bg-[#f5f5f7]"><ShieldCheck className="size-5" /></div><div><strong className="text-sm tracking-tight">sitecare.</strong><p className="text-[11px] text-[#86868b]">Security workspace</p></div><button onClick={() => setMobileMenu(false)} className="ml-auto lg:hidden"><X className="size-4" /></button></div>
       <p className="mb-2 px-3 text-[10px] font-semibold uppercase tracking-wider text-[#86868b]">Workspace</p>
       <nav className="space-y-1">
@@ -206,9 +207,9 @@ export function Dashboard() {
       </div>
     </aside>
     <div className="min-w-0 flex-1">
-      <header className="flex h-14 items-center justify-between border-b border-[#e6e6e8] px-5 lg:px-7">
+      <header className="sc-border flex h-14 items-center justify-between border-b px-5 lg:px-7">
         <div className="flex items-center gap-3 text-xs"><button onClick={() => setMobileMenu(true)} className="lg:hidden" aria-label="Abrir menu"><Menu className="size-4" /></button><span className="text-[#86868b]">Workspace</span><span className="text-zinc-700">/</span><span>{section === "overview" ? "Dashboard" : section === "repositories" ? "Repositories" : "Settings"}</span></div>
-        <div className="flex items-center gap-2 text-xs text-[#86868b]"><span className="size-1.5 rounded-full bg-emerald-400" /> GitHub API <Github className="ml-2 size-4" /></div>
+        <div className="flex items-center gap-3 text-xs text-[var(--sc-muted)]"><ThemeToggle /><span className="hidden sm:inline">GitHub API</span><Github className="size-4" /></div>
       </header>
       <main className="mx-auto max-w-[1500px] space-y-6 p-5 lg:p-7">
         <div className="flex flex-wrap items-start justify-between gap-3"><div><h1 className="text-xl font-semibold">{section === "overview" ? "Dashboard" : section === "repositories" ? "Repositories" : "Settings"}</h1><p className="mt-1 text-xs text-[#86868b]">Segurança, dependências, builds e atividade dos repositórios.</p></div><Button onClick={() => void refresh(repos, selected)} disabled={checking || loading} variant="outline" size="sm" className="border-[#d6d6d6] bg-[#f5f5f7] text-[#1d1d1f] hover:bg-[#f5f5f7]">{checking ? <LoaderCircle className="size-3 animate-spin" /> : <RefreshCw className="size-3" />}Atualizar</Button></div>
@@ -227,10 +228,10 @@ export function Dashboard() {
             </select>
             <span className="ml-auto text-xs text-[#86868b]">{selected.length} / {LIMIT} monitorados</span>
           </div>
-          <div className="overflow-hidden rounded-[20px] border border-[#e6e6e8] bg-white">
+          <div className="sc-panel overflow-hidden rounded-[20px] border">
             <div className="overflow-x-auto">
               <table className="w-full min-w-[830px] text-left text-xs">
-                <thead className="bg-[#f5f5f7] text-[11px] text-[#707070]"><tr><th className="w-10 px-4 py-3"> </th><th className="px-4 py-3 font-medium">Repositório</th><th className="px-3 py-3 font-medium">Severidades</th><th className="px-3 py-3 font-medium">Deps</th><th className="px-3 py-3 font-medium">Outdated</th><th className="px-3 py-3 font-medium">Score</th><th className="px-3 py-3 font-medium">Build</th><th className="px-3 py-3 font-medium">Último commit</th><th className="w-10 px-3 py-3" /></tr></thead>
+                <thead className="sc-soft text-[11px] text-[#707070]"><tr><th className="w-10 px-4 py-3"> </th><th className="px-4 py-3 font-medium">Repositório</th><th className="px-3 py-3 font-medium">Severidades</th><th className="px-3 py-3 font-medium">Deps</th><th className="px-3 py-3 font-medium">Outdated</th><th className="px-3 py-3 font-medium">Score</th><th className="px-3 py-3 font-medium">Build</th><th className="px-3 py-3 font-medium">Último commit</th><th className="w-10 px-3 py-3" /></tr></thead>
                 <tbody>
                   {displayed.map((repo) => {
                     const insight = insightMap.get(repo.fullName);
@@ -259,6 +260,7 @@ function Row({ repo, insight, scan, sbom, sc, open, selected, select, toggle, sc
   audit?: NpmAuditResult; auditing: boolean; auditNow: () => void; onImportAudit: (value: NpmAuditResult) => void;
 }) {
   const [graph, setGraph] = useState(false);
+  const [alertQuery, setAlertQuery] = useState("");
   const [importError, setImportError] = useState("");
   const state = security(insight);
   async function importLocal(file: File | undefined) {
@@ -303,7 +305,7 @@ function Row({ repo, insight, scan, sbom, sc, open, selected, select, toggle, sc
     } catch (cause) { setImportError(cause instanceof Error ? cause.message : "Erro ao importar arquivo."); }
   }
   return <>
-    <tr className="border-t border-[#e6e6e8] hover:bg-[#f5f5f7]">
+    <tr className="sc-table-row sc-border border-t">
       <td className="px-4 py-3"><input type="checkbox" aria-label={"Monitorar " + repo.fullName} checked={selected} onChange={select} className="size-3.5 accent-zinc-200" /></td>
       <td className="px-4 py-3"><a href={repo.url} target="_blank" rel="noreferrer" className="inline-flex max-w-[230px] items-center gap-1 font-semibold text-[#1d1d1f] hover:underline"><span className="truncate">{repo.name}</span><ArrowUpRight className="size-3 text-[#86868b]" /></a><p className="mt-1 truncate text-[11px] text-[#86868b]">{repo.owner} · {repo.private ? "Private" : "Public"}</p></td>
       <td className="px-3 py-3"><div className="flex min-w-[175px] flex-wrap gap-1">{insight?.alerts !== null && insight ? <><Pill type="critical" label="C" value={insight.critical} /><Pill type="high" label="H" value={insight.high} /><Pill type="medium" label="M" value={insight.medium} /><Pill type="low" label="L" value={insight.low} /></> : <span className="text-[#86868b]">Indisponível</span>}</div></td>
@@ -314,7 +316,7 @@ function Row({ repo, insight, scan, sbom, sc, open, selected, select, toggle, sc
       <td className="whitespace-nowrap px-3 py-3 text-[11px] text-[#707070]">{humanDate(insight?.latestCommitAt)}</td>
       <td className="px-3 py-3"><button aria-label={"Detalhes de " + repo.fullName} aria-expanded={open} className="cursor-pointer rounded-md p-1 hover:bg-[#e6e6e8]" onClick={toggle}><ChevronDown className={"size-4 transition-transform " + (open ? "rotate-180" : "")} /></button></td>
     </tr>
-    {open && <tr className="border-t border-[#e6e6e8] bg-[#fafafc]"><td colSpan={9} className="p-4">
+    {open && <tr className="sc-border border-t bg-[var(--sc-soft)]"><td colSpan={9} className="p-4">
       <div className="grid gap-5 lg:grid-cols-2">
         <section className="space-y-3"><div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-xs font-semibold">Dependências e versões</h3><Button size="sm" variant="outline" className="h-8 border-[#d6d6d6] bg-[#f5f5f7] text-[#1d1d1f] hover:bg-[#e6e6e8]" disabled={!selected} onClick={scanNow}>{scan?.status === "pending" ? <RefreshCw className="size-3" /> : <Activity className="size-3" />}{scan?.status === "pending" ? "Check scan" : "Scan Now"}</Button></div>
           {scan?.status === "pending" && <p className="text-xs text-sky-300">Relatório em processamento. Clique em Check scan novamente.</p>}
@@ -342,7 +344,7 @@ function Row({ repo, insight, scan, sbom, sc, open, selected, select, toggle, sc
                 </label>
               </div>
             </div>
-            {audit?.status === "ready" ? <div className="mt-3 space-y-2">
+            {audit?.status === "ready" ? <div className="mt-3 max-h-[420px] space-y-2 overflow-y-auto">
               <p className="text-xs text-[#1d1d1f]">{audit.source === "local" ? "npm audit local" : "npm Registry, lockfile GitHub"}: <strong>{audit.total}</strong> ocorrência(s)</p>
               <div className="flex flex-wrap gap-1">
                 <Pill type="critical" label="Críticas" value={audit.critical} />
@@ -357,13 +359,24 @@ function Row({ repo, insight, scan, sbom, sc, open, selected, select, toggle, sc
               </div>
               {audit.source === "local" && audit.sourcePackages?.length ? <p className="text-xs text-[#86868b]">Origem: {audit.sourcePackages.join(", ")}</p> : null}
               <p className="text-[11px] leading-5 text-[#86868b]">{audit.note}</p>
-              {audit.findings.slice(0, 6).map((finding, index) => <p className="text-[11px] text-[#707070]" key={finding.packageName + index}>{finding.packageName}: {finding.title}</p>)}
+              {audit.findings.map((finding, index) => <p className="text-[11px] text-[#707070]" key={finding.packageName + index}>{finding.packageName}: {finding.title}</p>)}
             </div> : audit && <p className="mt-2 text-xs text-amber-400">{audit.message}</p>}
             {importError && <p role="alert" className="mt-2 text-xs text-red-400">{importError}</p>}
             <p className="mt-2 text-[11px] text-[#86868b]">Gere localmente: npm audit --json &gt; audit.json. Os resultados podem diferir do Dependabot.</p>
           </div>
           <h3 className="mb-3 text-xs font-semibold">Vulnerabilidades do Dependabot e atividade</h3><div className="space-y-2">
-          {insight?.topAlerts.length ? insight.topAlerts.slice(0, 5).map((alert) => <a key={alert.number} href={alert.url} target="_blank" rel="noreferrer" className="flex items-start gap-2 rounded-xl border border-[#e6e6e8] p-2 text-xs hover:bg-[#f5f5f7]"><span className={"shrink-0 rounded border px-1.5 py-0.5 text-[10px] " + variants[alert.severity]}>{alert.severity}</span><span className="min-w-0"><strong className="block">{alert.packageName}</strong><span className="text-[#707070]">{alert.summary}</span></span><ArrowUpRight className="ml-auto size-3 shrink-0" /></a>) : <p className="text-xs text-[#86868b]">{state === "healthy" ? "Nenhum alerta aberto." : "Alertas não disponíveis."}</p>}
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs text-[var(--sc-muted)]">Todos os alertas abertos: {insight?.alerts ?? "N/D"}{insight?.truncatedAlerts ? " (parcial após 20 páginas)" : ""}</p>
+            <Input aria-label="Filtrar vulnerabilidades" placeholder="Filtrar por pacote ou descrição" className="h-8 w-full max-w-xs text-xs" value={alertQuery} onChange={(event) => setAlertQuery(event.target.value)} />
+          </div>
+          <div className="max-h-[420px] space-y-2 overflow-y-auto pr-1">
+            {insight?.allAlerts?.filter((alert) => (alert.packageName + " " + alert.summary).toLowerCase().includes(alertQuery.toLowerCase())).map((alert) =>
+              <a key={alert.number} href={alert.url} target="_blank" rel="noreferrer" className="sc-panel flex items-start gap-2 rounded-xl border p-3 text-xs hover:opacity-80">
+                <span className={"shrink-0 rounded-md px-2 py-1 text-[10px] font-semibold " + (alert.severity === "critical" ? "sc-alert-critical" : alert.severity === "high" ? "sc-alert-high" : alert.severity === "medium" ? "sc-alert-medium" : "sc-alert-low")}>{alert.severity}</span>
+                <span className="min-w-0 flex-1"><strong className="block text-[var(--sc-text)]">{alert.packageName}</strong><span className="text-[var(--sc-muted)]">{alert.summary}</span></span><ArrowUpRight className="size-3 shrink-0" />
+              </a>)}
+            {insight?.allAlerts?.length === 0 && <p className="text-xs text-[var(--sc-muted)]">Nenhum alerta aberto nesta consulta.</p>}
+          </div>
           {insight?.errors.map((message) => <p className="text-xs text-amber-400" key={message}>{message}</p>)}
           <div className="border-t border-[#e6e6e8] pt-3 text-xs text-[#707070]"><p>Último commit: {insight?.latestCommitMessage ?? "Não disponível"}</p><p className="mt-1">Última leitura do SBOM: {humanDate(scan?.scannedAt)}</p>{insight?.workflow.url && <a href={insight.workflow.url} target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-1 underline">Ver workflow <ArrowUpRight className="size-3" /></a>}</div>
         </div></section>

@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import {
   Activity, AlertCircle, ArrowDownRight, ArrowRight, ArrowUpRight, Check,
   CheckCircle2, ChevronDown, CircleHelp, Clock3, ExternalLink,
@@ -355,7 +355,7 @@ function RepositoryTable({
           {repositories.map((repo) => {
             const insight = insights.get(repo.fullName);
             const isExpanded = expanded === repo.fullName;
-            return <tr key={repo.fullName} className="contents">
+            return <Fragment key={repo.fullName}>
               <tr className="border-b border-[#f1f3f0] hover:bg-[#fbfdfb]">
                 {mode === "repositories" && <td className="px-5 py-4"><input type="checkbox" aria-label={"Monitorar " + repo.fullName} checked={selected.includes(repo.fullName)} disabled={!selected.includes(repo.fullName) && selected.length >= MAX_REPOS} onChange={() => onToggle(repo.fullName)} className="size-4 accent-[#3f7757]" /></td>}
                 <td className="px-5 py-4"><div className="flex items-center gap-3"><RepoAvatar name={repo.name} /><div className="min-w-0"><a target="_blank" rel="noreferrer" href={repo.url} className="flex items-center gap-1 text-xs font-semibold text-[#324b3d] hover:underline">{repo.name}<ExternalLink className="size-3 text-[#a4b0a7]" /></a><p className="mt-1 max-w-[170px] truncate text-[11px] text-[#9aa99d]">{repo.owner} · {repo.private ? "Privado" : "Público"}</p></div></div></td>
@@ -368,7 +368,7 @@ function RepositoryTable({
                 <div><p className="text-xs font-semibold text-[#39503f]">Atividade</p><p className="mt-3 text-xs text-[#829083]">Último commit: {insight ? formatDate(insight.latestCommitAt) : "Não verificado"}</p><p className="mt-2 break-words text-xs text-[#596b5d]">{insight?.latestCommitMessage ?? "Mensagem não disponível"}</p><p className="mt-3 text-xs text-[#829083]">Branch: {repo.defaultBranch}</p>{insight?.workflow.url && <a className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-[#4b785b] hover:underline" href={insight.workflow.url} target="_blank" rel="noreferrer">Abrir workflow <ArrowUpRight className="size-3" /></a>}</div>
                 <div><p className="text-xs font-semibold text-[#39503f]">Segurança</p><p className="mt-3 text-xs text-[#829083]">{insight?.alerts === null || !insight ? "Alertas indisponíveis" : (insight.truncatedAlerts ? "Pelo menos " : "") + insight.alerts + " alerta(s) aberto(s)"}</p>{insight?.topAlerts.map((alert) => <a href={alert.url} target="_blank" rel="noreferrer" key={alert.number} className="mt-2 flex items-start gap-2 text-xs text-[#687968] hover:underline"><span className="font-semibold uppercase text-[#a2603e]">{alert.severity}</span><span>{alert.packageName}: {alert.summary}</span></a>)}{insight?.errors.map((message) => <p key={message} className="mt-2 text-xs text-[#af7550]">{message}</p>)}</div>
               </div></td></tr>}
-            </tr>;
+            </Fragment>;
           })}
         </tbody>
       </table>

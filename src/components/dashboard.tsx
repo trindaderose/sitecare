@@ -293,14 +293,28 @@ function Row({ repo, insight, scan, sbom, sc, open, selected, select, toggle, sc
           roots.add(name);
         }
       }
+      const findings: import("@/types/npm-audit").NpmFinding[] = [];
+      for (const [packageName, detail] of Object.entries(entries)) {
+        if (typeof detail !== "object" || detail === null || Array.isArray(detail)) continue;
+        const entry = detail as Record<string, unknown>;
+        if (!Array.isArray(entry.via)) continue;
+        for (const advisory of entry.via) {
+          if (typeof advisory !== "object" || advisory === null || Array.isArray(advisory)) continue;
+          const item = advisory as Record<string, unknown>;
+          const severity = item.severity;
+          if (severity !== "critical" && severity !== "high" && severity !== "moderate" && severity !== "low" && severity !== "info") continue;
+          const title = typeof item.title === "string" ? item.title : "Advisory npm";
+          const url = typeof item.url === "string" && item.url.startsWith("https://github.com/advisories/") ? item.url : null;
+          findings.push({ packageName, severity, title, url, via: typeof item.range === "string" ? item.range : "" });
+        }
+      }
       onImportAudit({
         status: "ready", source: "local", critical, high, moderate, low, info,
         total: critical + high + moderate + low + info,
-        affectedPackages: affected.length,
-        sourcePackages: [...roots].sort(),
-        advisoryCount: null,
-        findings: [], scannedPackages: null, totalInstalled: null, revision: null, partial: false,
-        note: "Pacotes afetados e de origem calculados a partir do JSON completo do npm CLI. Dados locais não enviados ao servidor.",
+        affectedPackages: affected.length, sourcePackages: [...roots].sort(),
+        advisoryCount: findings.length,
+        findings, scannedPackages: null, totalInstalled: null, revision: null, partial: false,
+        note: "Relatório completo importado no navegador, sem upload ao servidor.",
       });
     } catch (cause) { setImportError(cause instanceof Error ? cause.message : "Erro ao importar arquivo."); }
   }
@@ -359,7 +373,7 @@ function Row({ repo, insight, scan, sbom, sc, open, selected, select, toggle, sc
               </div>
               {audit.source === "local" && audit.sourcePackages?.length ? <p className="text-xs text-[#86868b]">Origem: {audit.sourcePackages.join(", ")}</p> : null}
               <p className="text-[11px] leading-5 text-[#86868b]">{audit.note}</p>
-              {audit.findings.map((finding, index) => <p className="text-[11px] text-[#707070]" key={finding.packageName + index}>{finding.packageName}: {finding.title}</p>)}
+              {audit.findings.map((finding, index) => <p className="text-[11px] text-[#707070]" key={finding.packageName + index}>{finding.url ? <a href={finding.url} target="_blank" rel="noreferrer" className="sc-link underline">{finding.packageName}: {finding.title}</a> : <span>{finding.packageName}: {finding.title}</span>}</p>)}
             </div> : audit && <p className="mt-2 text-xs text-amber-400">{audit.message}</p>}
             {importError && <p role="alert" className="mt-2 text-xs text-red-400">{importError}</p>}
             <p className="mt-2 text-[11px] text-[#86868b]">Gere localmente: npm audit --json &gt; audit.json. Os resultados podem diferir do Dependabot.</p>

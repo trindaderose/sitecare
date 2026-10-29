@@ -30,8 +30,11 @@ export type SecurityAlert = {
   url: string;
 };
 
+export type SecurityCheckState = "available" | "access_required" | "rate_limited" | "unavailable";
+
 export type RepositoryInsight = {
   fullName: string;
+  security: { state: SecurityCheckState; httpStatus: number | null };
   alerts: number | null;
   truncatedAlerts: boolean;
   critical: number;

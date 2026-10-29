@@ -1060,20 +1060,21 @@ function Row({
 					)}
 				</td>
 				<td className="px-3 py-3">
-					<span
+					<Badge
+						variant="custom"
 						className={
-							"inline-flex min-w-9 justify-center rounded-md px-2 py-1 text-[11px] font-semibold " +
+							"min-w-9 justify-center font-semibold " +
 							(sc === null
-								? "sc-score-unknown"
+								? variants.unknown
 								: sc < 50
-									? "sc-score-critical"
+									? variants.critical
 									: sc < 80
-										? "sc-score-warning"
-										: "sc-score-healthy")
+										? variants.high
+										: variants.low)
 						}
 					>
 						{sc === 100 ? "100*" : (sc ?? "N/D")}
-					</span>
+					</Badge>
 				</td>
 				<td className="px-3 py-3 text-[11px] text-(--sc-muted)">
 					{insight

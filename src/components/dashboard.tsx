@@ -374,8 +374,8 @@ function Row({ repo, insight, scan, sbom, sc, open, selected, select, toggle, sc
               {audit.source === "local" && audit.sourcePackages?.length ? <p className="text-xs text-[var(--sc-muted)]">Origem: {audit.sourcePackages.join(", ")}</p> : null}
               <p className="text-[11px] leading-5 text-[var(--sc-muted)]">{audit.note}</p>
               {audit.findings.map((finding, index) => <p className="text-[11px] text-[var(--sc-muted)]" key={finding.packageName + index}>{finding.url ? <a href={finding.url} target="_blank" rel="noreferrer" className="sc-link underline">{finding.packageName}: {finding.title}</a> : <span>{finding.packageName}: {finding.title}</span>}</p>)}
-            </div> : audit && <p className="mt-2 text-xs text-amber-400">{audit.message}</p>}
-            {importError && <p role="alert" className="mt-2 text-xs text-red-400">{importError}</p>}
+            </div> : audit && <p className="mt-2 text-xs text-[var(--sc-warning)]">{audit.message}</p>}
+            {importError && <p role="alert" className="mt-2 text-xs text-[var(--sc-danger)]">{importError}</p>}
             <p className="mt-2 text-[11px] text-[var(--sc-muted)]">Gere localmente: npm audit --json &gt; audit.json. Os resultados podem diferir do Dependabot.</p>
           </div>
           <h3 className="mb-3 text-xs font-semibold">Vulnerabilidades do Dependabot e atividade</h3><div className="space-y-2">

@@ -1,6 +1,8 @@
+export type NpmSeverity = "critical" | "high" | "moderate" | "low" | "info";
+
 export type NpmFinding = {
   packageName: string;
-  severity: "critical" | "high" | "moderate" | "low" | "info";
+  severity: NpmSeverity;
   title: string;
   url: string | null;
   via: string;
@@ -15,7 +17,14 @@ export type NpmAuditResult =
       moderate: number;
       low: number;
       info: number;
+      /** For local npm audit, count of vulnerable packages including metavulnerabilities. Registry counts advisories. */
       total: number;
+      /** Available only for a complete local npm audit report. */
+      affectedPackages: number | null;
+      /** Packages with direct advisory entries. null when not determinable. */
+      sourcePackages: string[] | null;
+      /** Number of distinct advisories when provided by the source, not the count of affected packages. */
+      advisoryCount: number | null;
       findings: NpmFinding[];
       scannedPackages: number | null;
       totalInstalled: number | null;

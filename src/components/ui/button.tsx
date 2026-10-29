@@ -13,14 +13,14 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       type={type}
       data-slot="button"
       className={cn(
-        "inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-lg text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#85aa9d] disabled:pointer-events-none disabled:opacity-50",
-        variant === "default" && "bg-[#1a3530] text-white hover:bg-[#2d4a43]",
-        variant === "outline" && "border border-[#e1e6e4] bg-white text-[#253a35] hover:bg-[#f3f6f4]",
-        variant === "ghost" && "text-[#596b64] hover:bg-[#f0f4f1] hover:text-[#203d33]",
-        variant === "secondary" && "bg-[#edf3ef] text-[#29443b] hover:bg-[#e0ebe4]",
-        variant === "destructive" && "bg-[#b84343] text-white hover:bg-[#a33535]",
-        size === "default" && "h-10 px-4",
-        size === "sm" && "h-8 px-3 text-xs",
+        "inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-full text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071e3] disabled:pointer-events-none disabled:opacity-50",
+        variant === "default" && "bg-[#0071e3] text-white hover:bg-[#0066cc]",
+        variant === "outline" && "border border-[#d6d6d6] bg-white text-[#1d1d1f] hover:bg-[#f5f5f7]",
+        variant === "ghost" && "text-[#707070] hover:bg-[#f5f5f7] hover:text-[#1d1d1f]",
+        variant === "secondary" && "bg-[#f5f5f7] text-[#1d1d1f] hover:bg-[#e6e6e8]",
+        variant === "destructive" && "bg-red-600 text-white hover:bg-red-700",
+        size === "default" && "h-10 px-5",
+        size === "sm" && "h-8 px-4",
         size === "icon" && "size-9",
         className,
       )}

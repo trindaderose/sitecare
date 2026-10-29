@@ -19,11 +19,11 @@ type Filter = "all" | "attention" | "healthy" | "unknown";
 const KEY = "sitecare:selected-repositories:v1";
 const LIMIT = 12;
 const variants = {
-  critical: "bg-red-50 text-red-700 border-red-200",
-  high: "bg-amber-50 text-amber-700 border-amber-200",
-  medium: "bg-yellow-50 text-yellow-700 border-yellow-200",
-  low: "bg-sky-50 text-sky-700 border-sky-200",
-  unknown: "bg-[#e6e6e8]/40 text-[var(--sc-text)] border-[var(--sc-border)]",
+  critical: "sc-severity-critical",
+  high: "sc-severity-high",
+  medium: "sc-severity-medium",
+  low: "sc-severity-low",
+  unknown: "sc-severity-unknown",
 };
 
 async function read<T>(url: string, init?: RequestInit): Promise<T> {
@@ -54,7 +54,7 @@ function score(insight?: RepositoryInsight): number | null {
   return Math.max(0, 100 - insight.critical * 25 - insight.high * 10 - insight.medium * 3 - insight.low);
 }
 function Pill({ value, label, type }: { value: number; label: string; type: keyof typeof variants }) {
-  return <span className={"inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium " + variants[type]}>{label} <strong>{value}</strong></span>;
+  return <span className={"sc-severity inline-flex items-center gap-1 px-2 py-0.5 text-[11px] " + variants[type]}>{label} <strong>{value}</strong></span>;
 }
 function Metric({ title, value, hint, icon: Icon }: { title: string; value: string; hint: string; icon: typeof Package }) {
   return <div className="sc-panel rounded-[20px] border p-4">
@@ -75,9 +75,9 @@ function DependencyGraph({ sbom }: { sbom: SbomSummary }) {
       {sbom.edges.filter((edge) => positions.has(edge.from) && positions.has(edge.to)).map((edge, index) => {
         const from = positions.get(edge.from);
         const to = positions.get(edge.to);
-        return from && to ? <line key={index} x1={from.x} y1={from.y} x2={to.x} y2={to.y} stroke="#737373" strokeWidth="1" /> : null;
+        return from && to ? <line key={index} x1={from.x} y1={from.y} x2={to.x} y2={to.y} stroke="var(--sc-graph-edge)" strokeWidth="1" /> : null;
       })}
-      {nodes.map((node) => <g key={node.id}><circle cx={node.x} cy={node.y} r="5" fill="#d4d4d4" /><text x={node.x} y={node.y - 10} fill="#d4d4d4" fontSize="8" textAnchor="middle">{node.name.slice(0, 16)}</text></g>)}
+      {nodes.map((node) => <g key={node.id}><circle cx={node.x} cy={node.y} r="5" fill="var(--sc-graph-node)" /><text x={node.x} y={node.y - 10} fill="#d4d4d4" fontSize="8" textAnchor="middle">{node.name.slice(0, 16)}</text></g>)}
     </svg> : <p className="py-4 text-xs text-[var(--sc-muted)]">Nenhuma relação encontrada.</p>}
     <p className="text-[11px] text-[var(--sc-muted)]">{nodes.length} de {sbom.total} dependências visualizadas. As arestas dependem das relações disponibilizadas pelo GitHub.</p>
   </div>;
@@ -208,12 +208,12 @@ export function Dashboard() {
     </aside>
     <div className="min-w-0 flex-1">
       <header className="sc-border flex h-14 items-center justify-between border-b px-5 lg:px-7">
-        <div className="flex items-center gap-3 text-xs"><button onClick={() => setMobileMenu(true)} className="lg:hidden" aria-label="Abrir menu"><Menu className="size-4" /></button><span className="text-[var(--sc-muted)]">Workspace</span><span className="text-zinc-700">/</span><span>{section === "overview" ? "Dashboard" : section === "repositories" ? "Repositories" : "Settings"}</span></div>
+        <div className="flex items-center gap-3 text-xs"><button onClick={() => setMobileMenu(true)} className="lg:hidden" aria-label="Abrir menu"><Menu className="size-4" /></button><span className="text-[var(--sc-muted)]">Workspace</span><span className="text-[var(--sc-muted)]">/</span><span>{section === "overview" ? "Dashboard" : section === "repositories" ? "Repositories" : "Settings"}</span></div>
         <div className="flex items-center gap-3 text-xs text-[var(--sc-muted)]"><ThemeToggle /><span className="hidden sm:inline">GitHub API</span><Github className="size-4" /></div>
       </header>
       <main className="mx-auto max-w-[1500px] space-y-6 p-5 lg:p-7">
         <div className="flex flex-wrap items-start justify-between gap-3"><div><h1 className="text-xl font-semibold">{section === "overview" ? "Dashboard" : section === "repositories" ? "Repositories" : "Settings"}</h1><p className="mt-1 text-xs text-[var(--sc-muted)]">Segurança, dependências, builds e atividade dos repositórios.</p></div><Button onClick={() => void refresh(repos, selected)} disabled={checking || loading} variant="outline" size="sm" className="border-[var(--sc-border)] bg-[var(--sc-soft)] text-[var(--sc-text)] hover:bg-[var(--sc-soft)]">{checking ? <LoaderCircle className="size-3 animate-spin" /> : <RefreshCw className="size-3" />}Atualizar</Button></div>
-        {error && <div role="alert" className="rounded-xl border border-red-900 bg-red-950/30 px-4 py-3 text-xs text-red-300">{error}</div>}
+        {error && <div role="alert" className="sc-error rounded-xl px-4 py-3 text-xs">{error}</div>}
         {section === "overview" && <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <Metric title="Projetos monitorados" value={String(monitored.length)} hint={repos.length + " disponíveis"} icon={GitBranch} />
           <Metric title="Alertas abertos" value={vulnerabilities + (incomplete ? "+" : "")} hint={incomplete ? "Total parcial, faltam verificações" : "Dependabot"} icon={ShieldAlert} />
@@ -320,26 +320,26 @@ function Row({ repo, insight, scan, sbom, sc, open, selected, select, toggle, sc
   }
   return <>
     <tr className="sc-table-row sc-border border-t">
-      <td className="px-4 py-3"><input type="checkbox" aria-label={"Monitorar " + repo.fullName} checked={selected} onChange={select} className="size-3.5 accent-zinc-200" /></td>
+      <td className="px-4 py-3"><input type="checkbox" aria-label={"Monitorar " + repo.fullName} checked={selected} onChange={select} className="size-3.5 accent-[#0071e3]" /></td>
       <td className="px-4 py-3"><a href={repo.url} target="_blank" rel="noreferrer" className="inline-flex max-w-[230px] items-center gap-1 font-semibold text-[var(--sc-text)] hover:underline"><span className="truncate">{repo.name}</span><ArrowUpRight className="size-3 text-[var(--sc-muted)]" /></a><p className="mt-1 truncate text-[11px] text-[var(--sc-muted)]">{repo.owner} · {repo.private ? "Private" : "Public"}</p></td>
       <td className="px-3 py-3"><div className="flex min-w-[175px] flex-wrap gap-1">{insight?.alerts !== null && insight ? <><Pill type="critical" label="C" value={insight.critical} /><Pill type="high" label="H" value={insight.high} /><Pill type="medium" label="M" value={insight.medium} /><Pill type="low" label="L" value={insight.low} /></> : <span className="text-[var(--sc-muted)]">Indisponível</span>}</div></td>
       <td className="px-3 py-3 font-medium">{sbom?.total ?? "—"}</td>
       <td className="px-3 py-3">{sbom?.outdated ? <span title={sbom.outdated.checked + " pacotes npm comparados"}>{sbom.outdated.count}{sbom.outdated.checked < sbom.outdated.eligible ? "+" : ""} <span className="text-[var(--sc-muted)]">/ {sbom.outdated.checked}</span></span> : "N/D"}</td>
-      <td className="px-3 py-3"><span className={"inline-flex min-w-9 justify-center rounded-md px-2 py-1 text-[11px] font-semibold " + (sc === null ? "bg-[var(--sc-soft)] text-[var(--sc-muted)]" : sc < 50 ? "bg-red-50 text-red-700" : sc < 80 ? "bg-amber-50 text-amber-700" : "bg-emerald-50 text-emerald-700")}>{sc === 100 ? "100*" : sc ?? "N/D"}</span></td>
+      <td className="px-3 py-3"><span className={"inline-flex min-w-9 justify-center rounded-md px-2 py-1 text-[11px] font-semibold " + (sc === null ? "sc-score-unknown" : sc < 50 ? "sc-score-critical" : sc < 80 ? "sc-score-warning" : "sc-score-healthy")}>{sc === 100 ? "100*" : sc ?? "N/D"}</span></td>
       <td className="px-3 py-3 text-[11px] text-[var(--sc-muted)]">{insight ? insight.workflow.state === "none" ? "Sem workflows" : insight.workflow.state === "success" ? "Sucesso" : insight.workflow.state === "failure" ? "Falhou" : insight.workflow.state === "unknown" ? "Indisponível" : insight.workflow.state : "Aguardando"}</td>
       <td className="whitespace-nowrap px-3 py-3 text-[11px] text-[var(--sc-muted)]">{humanDate(insight?.latestCommitAt)}</td>
-      <td className="px-3 py-3"><button aria-label={"Detalhes de " + repo.fullName} aria-expanded={open} className="cursor-pointer rounded-md p-1 hover:bg-[#e6e6e8]" onClick={toggle}><ChevronDown className={"size-4 transition-transform " + (open ? "rotate-180" : "")} /></button></td>
+      <td className="px-3 py-3"><button aria-label={"Detalhes de " + repo.fullName} aria-expanded={open} className="cursor-pointer rounded-md p-1 hover:bg-[var(--sc-hover)]" onClick={toggle}><ChevronDown className={"size-4 transition-transform " + (open ? "rotate-180" : "")} /></button></td>
     </tr>
     {open && <tr className="sc-border border-t bg-[var(--sc-soft)]"><td colSpan={9} className="p-4">
       <div className="grid gap-5 lg:grid-cols-2">
         <section className="space-y-3"><div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-xs font-semibold">Dependências e versões</h3><Button size="sm" variant="outline" className="h-8 border-[var(--sc-border)] bg-[var(--sc-soft)] text-[var(--sc-text)] hover:bg-[#e6e6e8]" disabled={!selected} onClick={scanNow}>{scan?.status === "pending" ? <RefreshCw className="size-3" /> : <Activity className="size-3" />}{scan?.status === "pending" ? "Check scan" : "Scan Now"}</Button></div>
-          {scan?.status === "pending" && <p className="text-xs text-sky-300">Relatório em processamento. Clique em Check scan novamente.</p>}
-          {scan?.status === "error" && <p className="text-xs text-red-400">{scan.message}</p>}
+          {scan?.status === "pending" && <p className="sc-info text-xs">Relatório em processamento. Clique em Check scan novamente.</p>}
+          {scan?.status === "error" && <p className="sc-danger text-xs">{scan.message}</p>}
           {sbom ? <>
             <div className="grid grid-cols-3 gap-2">{[{ label: "Total", val: sbom.total }, { label: "Diretas", val: sbom.direct ?? "N/D" }, { label: "Desatualizadas*", val: sbom.outdated?.count ?? "N/D" }].map((item) => <div className="rounded-xl border border-[var(--sc-border)] p-3" key={item.label}><p className="text-[11px] text-[var(--sc-muted)]">{item.label}</p><strong className="mt-1 block text-lg">{item.val}</strong></div>)}</div>
             <p className="text-[11px] text-[var(--sc-muted)]">* npm: {sbom.outdated?.checked ?? 0} versões comparadas, {sbom.outdated?.eligible ?? 0} elegíveis na amostra. Outros ecossistemas não avaliados.</p>
             <div className="flex flex-wrap gap-1">{sbom.ecosystems.slice(0, 5).map((item) => <span key={item.name} className="rounded bg-[var(--sc-soft)] px-2 py-1 text-[11px]">{item.name} · {item.count}</span>)}</div>
-            {sbom.outdated?.packages.map((item) => <p key={item.name} className="text-[11px] text-[var(--sc-muted)]">{item.name}: {item.current} → <span className="text-amber-300">{item.latest}</span></p>)}
+            {sbom.outdated?.packages.map((item) => <p key={item.name} className="text-[11px] text-[var(--sc-muted)]">{item.name}: {item.current} → <span className="sc-warning">{item.latest}</span></p>)}
             <button onClick={() => setGraph(!graph)} className="cursor-pointer text-xs text-[var(--sc-text)] underline">{graph ? "Ocultar dependency graph" : "Ver dependency graph"}</button>
             {graph && <DependencyGraph sbom={sbom} />}
           </> : <p className="text-xs text-[var(--sc-muted)]">Execute Scan Now para obter o Dependency Graph e comparar pacotes npm.</p>}
@@ -386,12 +386,12 @@ function Row({ repo, insight, scan, sbom, sc, open, selected, select, toggle, sc
           <div className="max-h-[420px] space-y-2 overflow-y-auto pr-1">
             {insight?.allAlerts?.filter((alert) => (alert.packageName + " " + alert.summary).toLowerCase().includes(alertQuery.toLowerCase())).map((alert) =>
               <a key={alert.number} href={alert.url} target="_blank" rel="noreferrer" className="sc-panel flex items-start gap-2 rounded-xl border p-3 text-xs hover:opacity-80">
-                <span className={"shrink-0 rounded-md px-2 py-1 text-[10px] font-semibold " + (alert.severity === "critical" ? "sc-alert-critical" : alert.severity === "high" ? "sc-alert-high" : alert.severity === "medium" ? "sc-alert-medium" : "sc-alert-low")}>{alert.severity}</span>
+                <span className={"sc-severity shrink-0 px-2 py-1 text-[10px] " + variants[alert.severity]}>{alert.severity}</span>
                 <span className="min-w-0 flex-1"><strong className="block text-[var(--sc-text)]">{alert.packageName}</strong><span className="text-[var(--sc-muted)]">{alert.summary}</span></span><ArrowUpRight className="size-3 shrink-0" />
               </a>)}
             {insight?.allAlerts?.length === 0 && <p className="text-xs text-[var(--sc-muted)]">Nenhum alerta aberto nesta consulta.</p>}
           </div>
-          {insight?.errors.map((message) => <p className="text-xs text-amber-400" key={message}>{message}</p>)}
+          {insight?.errors.map((message) => <p className="sc-warning text-xs" key={message}>{message}</p>)}
           <div className="border-t border-[var(--sc-border)] pt-3 text-xs text-[var(--sc-muted)]"><p>Último commit: {insight?.latestCommitMessage ?? "Não disponível"}</p><p className="mt-1">Última leitura do SBOM: {humanDate(scan?.scannedAt)}</p>{insight?.workflow.url && <a href={insight.workflow.url} target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-1 underline">Ver workflow <ArrowUpRight className="size-3" /></a>}</div>
         </div></section>
       </div>

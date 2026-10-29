@@ -179,12 +179,15 @@ async function analyze(fullName: string, branch: string): Promise<NpmAuditResult
       source: "registry",
       ...count,
       total: Object.values(count).reduce((sum, value) => sum + value, 0),
+      affectedPackages: null,
+      sourcePackages: [...new Set(findings.map((finding) => finding.packageName))].sort(),
+      advisoryCount: Object.values(count).reduce((sum, value) => sum + value, 0),
       findings: findings.slice(0, 35),
       scannedPackages: scanned,
       totalInstalled: installed,
       revision: lock.sha,
       partial: scanned < installed,
-      note: "Advisories diretos do npm Registry para versões do package-lock.json no GitHub. Não inclui o cálculo de metavulnerabilidades do npm CLI nem alterações locais não enviadas.",
+      note: "Contagem de advisories do npm Registry para o lockfile no GitHub. Não equivale à contagem de pacotes afetados do npm audit local; metavulnerabilidades não são calculadas.",
     };
   } catch {
     return { status: "error", message: "Falha de rede ou tempo limite na consulta de segurança do npm Registry." };

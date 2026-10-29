@@ -132,7 +132,21 @@ export async function requestSbom(fullName: string, reportId?: string): Promise<
       headers: headers(),
       cache: "no-store",
       signal: AbortSignal.timeout(15000),
+      redirect: "manual",
     });
+
+    if (reportId && response.status === 302) {
+      const location = response.headers.get("location");
+      if (!location) return { status: "error", message: "Relatório concluído, mas sem endereço de download." };
+      const downloadUrl = new URL(location);
+      if (downloadUrl.protocol !== "https:" || !/(^|\\.)githubusercontent\\.com$/.test(downloadUrl.hostname)) {
+        return { status: "error", message: "Download do relatório recusado por segurança: domínio inesperado." };
+      }
+      const download = await fetch(downloadUrl.href, { cache: "no-store", signal: AbortSignal.timeout(15000) });
+      if (!download.ok) return resultError(download.status);
+      const summary = parseSbom((await download.json()) as unknown);
+      return summary ? { status: "ready", summary } : { status: "error", message: "O relatório SPDX não contém pacotes válidos." };
+    }
 
     if (response.status === 202) {
       if (reportId) return { status: "pending", reportId };

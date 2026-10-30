@@ -1,3 +1,5 @@
+> **D1:** o histórico de inspeções pode ser salvo em Cloudflare D1. A integração e a migração estão no código, mas o banco precisa ser criado e vinculado à sua conta Cloudflare. Veja [configuração do D1](docs/d1-setup.md).
+
 # SiteCare
 
 MVP privado para acompanhar repositórios GitHub: alertas abertos do Dependabot, últimos GitHub Actions e último commit na branch padrão. Construído com **Next.js App Router, TypeScript, Tailwind CSS v4 e componentes shadcn/ui (New York)**, preparado para Cloudflare Workers com OpenNext.

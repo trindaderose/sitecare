@@ -25,6 +25,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { RepositoryHistory } from "@/components/repository-history";
 import { securityScore as score, compareRepositoryRisk } from "@/lib/security-score";
 import type {
 	OverviewResponse,
@@ -205,6 +206,7 @@ export function Dashboard() {
 	const [viewer, setViewer] = useState("");
 	const [selected, setSelected] = useState<string[]>([]);
 	const [insights, setInsights] = useState<RepositoryInsight[]>([]);
+	const [historyRevision, setHistoryRevision] = useState(0);
 	const [scans, setScans] = useState<Record<string, Scan>>({});
 	const [audits, setAudits] = useState<Record<string, NpmAuditResult>>({});
 	const [auditing, setAuditing] = useState<string | null>(null);
@@ -238,6 +240,7 @@ export function Dashboard() {
 					}),
 				);
 				setInsights(response.inspections);
+				setHistoryRevision((previous) => previous + 1);
 				setError("");
 			} catch (cause) {
 				setError(
@@ -749,6 +752,7 @@ export function Dashboard() {
 														scan={scan}
 														sbom={sbom}
 														sc={sc}
+														historyRevision={historyRevision}
 														open={open}
 														selected={selected.includes(
 															repo.fullName,
@@ -832,6 +836,7 @@ function Row({
 	scan,
 	sbom,
 	sc,
+	historyRevision,
 	open,
 	selected,
 	select,
@@ -847,6 +852,7 @@ function Row({
 	scan?: Scan;
 	sbom?: SbomSummary;
 	sc: number;
+	historyRevision: number;
 	open: boolean;
 	selected: boolean;
 	select: () => void;
@@ -1127,6 +1133,7 @@ function Row({
 			{open && (
 				<tr className="sc-border border-t bg-(--sc-soft)">
 					<td colSpan={9} className="p-4">
+						<RepositoryHistory repository={repo.fullName} revision={historyRevision} />
 						<div className="grid gap-5 lg:grid-cols-2">
 							<section className="space-y-3">
 								<div className="flex flex-wrap items-center justify-between gap-2">

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { hasSession } from "@/lib/auth";
 import { inspectRepository } from "@/lib/github";
+import { monitoringDb, storeChecks } from "@/lib/d1";
 
 export const dynamic = "force-dynamic";
 const MAX_REPOSITORIES = 100;
@@ -21,7 +22,7 @@ export async function POST(request: Request) {
 
   const repositories: unknown[] = body.repositories;
   if (repositories.length > MAX_REPOSITORIES) {
-    return NextResponse.json({ error: "O MVP monitora até 12 repositórios por vez." }, { status: 400 });
+    return NextResponse.json({ error: "O SiteCare monitora até 100 repositórios por consulta." }, { status: 400 });
   }
 
   const parsed: { fullName: string; defaultBranch: string }[] = [];
@@ -52,8 +53,18 @@ export async function POST(request: Request) {
       parsed.slice(i, i + 3).map((repo) => inspectRepository(repo.fullName, repo.defaultBranch)),
     )));
   }
+  const checkedAt = new Date().toISOString();
+  // Saving history must not prevent a successful GitHub inspection response.
+  const db = await monitoringDb();
+  if (db) {
+    try {
+      await storeChecks(db, inspections, checkedAt);
+    } catch (error) {
+      console.error("SiteCare: failed to persist D1 monitoring history", error);
+    }
+  }
   return NextResponse.json(
-    { inspections, checkedAt: new Date().toISOString() },
+    { inspections, checkedAt },
     { headers: { "Cache-Control": "no-store, private" } },
   );
 }

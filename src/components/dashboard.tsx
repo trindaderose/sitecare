@@ -1132,7 +1132,15 @@ function Row({
 				<tr className="sc-border border-t bg-(--sc-soft)">
 					<td colSpan={9} className="p-4">
 						<div className="flex flex-col gap-6">
-							<RepositorySecurity insight={insight} scannedAt={scan?.scannedAt} />
+							<RepositorySecurity
+                insight={insight}
+                scannedAt={scan?.scannedAt}
+                audit={audit}
+                auditing={auditing}
+                auditNow={auditNow}
+                onImportAuditFile={(file) => void importLocal(file)}
+                importError={importError}
+              />
 							<Card className="space-y-3 p-4 shadow-none">
 								<div className="flex flex-wrap items-center justify-between gap-2">
 									<h3 className="text-xs font-semibold">
@@ -1247,192 +1255,6 @@ function Row({
 										Graph e comparar pacotes npm.
 									</p>
 								)}
-							</Card>
-							<Card className="p-4 shadow-none">
-								<div className="mb-4 rounded-xl border border-(--sc-border) p-3">
-									<div className="flex flex-wrap items-center justify-between gap-2">
-										<h3 className="text-xs font-semibold">
-											Auditoria npm
-										</h3>
-										<div className="flex gap-2">
-											<Button
-												onClick={auditNow}
-												disabled={auditing}
-												size="sm"
-												variant="outline"
-												
-											>
-												{auditing ? (
-													<LoaderCircle className="size-3 animate-spin" />
-												) : (
-													<ShieldAlert className="size-3" />
-												)}{" "}
-												Auditar lockfile
-											</Button>
-											<label className="cursor-pointer rounded-md border border-(--sc-border) bg-(--sc-soft) px-2 py-2 text-[11px] hover:bg-[#e6e6e8]">
-												Importar audit local
-												<input
-													type="file"
-													accept=".json,application/json"
-													className="sr-only"
-													onChange={(event) =>
-														void importLocal(
-															event.target
-																.files?.[0],
-														)
-													}
-												/>
-											</label>
-										</div>
-									</div>
-									{audit?.status === "ready" ? (
-										<div className="mt-3 max-h-[420px] space-y-2 overflow-y-auto">
-											<p className="text-xs text-(--sc-text)">
-												{audit.source === "local"
-													? "npm audit local"
-													: "npm Registry, lockfile GitHub"}
-												: <strong>{audit.total}</strong>{" "}
-												ocorrência(s)
-											</p>
-											<div className="flex flex-wrap gap-1">
-												<Pill
-													type="critical"
-													label="Críticas"
-													value={audit.critical}
-												/>
-												<Pill
-													type="high"
-													label="Altas"
-													value={audit.high}
-												/>
-												<Pill
-													type="medium"
-													label="Moderadas"
-													value={audit.moderate}
-												/>
-												<Pill
-													type="low"
-													label="Baixas"
-													value={audit.low}
-												/>
-											</div>
-											<div className="grid grid-cols-3 gap-2">
-												<div className="rounded-[20px] border border-(--sc-border) p-3">
-													<span className="block text-[11px] text-(--sc-muted)">
-														Alertas GHSA
-													</span>
-													<strong className="text-xl">
-														{insight?.alerts ??
-															"N/D"}
-													</strong>
-													<small className="block text-[10px] text-(--sc-muted)">
-														Dependabot
-													</small>
-												</div>
-												<div className="rounded-[20px] border border-(--sc-border) p-3">
-													<span className="block text-[11px] text-(--sc-muted)">
-														Pacotes afetados
-													</span>
-													<strong className="text-xl">
-														{audit.source ===
-														"local"
-															? (audit.affectedPackages ??
-																"N/D")
-															: "N/D"}
-													</strong>
-													<small className="block text-[10px] text-(--sc-muted)">
-														npm audit local
-													</small>
-												</div>
-												<div className="rounded-[20px] border border-(--sc-border) p-3">
-													<span className="block text-[11px] text-(--sc-muted)">
-														Pacotes de origem
-													</span>
-													<strong className="text-xl">
-														{audit.source ===
-														"local"
-															? (audit
-																	.sourcePackages
-																	?.length ??
-																"N/D")
-															: "N/D"}
-													</strong>
-													<small className="block text-[10px] text-(--sc-muted)">
-														Falhas diretas
-													</small>
-												</div>
-											</div>
-											{audit.source === "local" &&
-											audit.sourcePackages?.length ? (
-												<p className="text-xs text-(--sc-muted)">
-													Origem:{" "}
-													{audit.sourcePackages.join(
-														", ",
-													)}
-												</p>
-											) : null}
-											<p className="text-[11px] leading-5 text-(--sc-muted)">
-												{audit.note}
-											</p>
-											{audit.findings.map(
-												(finding, index) => (
-													<p
-														className="text-[11px] text-(--sc-muted)"
-														key={
-															finding.packageName +
-															index
-														}
-													>
-														{finding.url ? (
-															<a
-																href={
-																	finding.url
-																}
-																target="_blank"
-																rel="noreferrer"
-																className="sc-link underline"
-															>
-																{
-																	finding.packageName
-																}
-																:{" "}
-																{finding.title}
-															</a>
-														) : (
-															<span>
-																{
-																	finding.packageName
-																}
-																:{" "}
-																{finding.title}
-															</span>
-														)}
-													</p>
-												),
-											)}
-										</div>
-									) : (
-										audit && (
-											<p className="mt-2 text-xs text-(--sc-warning)">
-												{audit.message}
-											</p>
-										)
-									)}
-									{importError && (
-										<p
-											role="alert"
-											className="mt-2 text-xs text-(--sc-danger)"
-										>
-											{importError}
-										</p>
-									)}
-									<p className="mt-2 text-[11px] text-(--sc-muted)">
-										Gere localmente: npm audit --json &gt;
-										audit.json. Os resultados podem diferir
-										do Dependabot.
-									</p>
-								</div>
-								
 							</Card>
 						</div>
 					</td>

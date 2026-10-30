@@ -28,6 +28,7 @@ export type SecurityAlert = {
   packageName: string;
   summary: string;
   url: string;
+  malware: boolean;
 };
 
 export type SecurityCheckState = "available" | "access_required" | "rate_limited" | "unavailable";

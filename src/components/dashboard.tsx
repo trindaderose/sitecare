@@ -25,7 +25,9 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { RepositoryHistory } from "@/components/repository-history";
+import { BuildStatusBadge } from "@/components/build-status-badge";
+import { RepositorySecurity } from "@/components/repository-security";
+import { Card } from "@/components/ui/card";
 import { securityScore as score, compareRepositoryRisk } from "@/lib/security-score";
 import type {
 	OverviewResponse,
@@ -206,7 +208,6 @@ export function Dashboard() {
 	const [viewer, setViewer] = useState("");
 	const [selected, setSelected] = useState<string[]>([]);
 	const [insights, setInsights] = useState<RepositoryInsight[]>([]);
-	const [historyRevision, setHistoryRevision] = useState(0);
 	const [scans, setScans] = useState<Record<string, Scan>>({});
 	const [audits, setAudits] = useState<Record<string, NpmAuditResult>>({});
 	const [auditing, setAuditing] = useState<string | null>(null);
@@ -253,7 +254,6 @@ export function Dashboard() {
 					}),
 				);
 				setInsights(response.inspections);
-				setHistoryRevision((previous) => previous + 1);
 				setError("");
 			} catch (cause) {
 				setError(
@@ -766,7 +766,6 @@ export function Dashboard() {
 														scan={scan}
 														sbom={sbom}
 														sc={sc}
-														historyRevision={historyRevision}
 														open={open}
 														selected={selected.includes(
 															repo.fullName,
@@ -850,7 +849,6 @@ function Row({
 	scan,
 	sbom,
 	sc,
-	historyRevision,
 	open,
 	selected,
 	select,
@@ -866,7 +864,6 @@ function Row({
 	scan?: Scan;
 	sbom?: SbomSummary;
 	sc: number;
-	historyRevision: number;
 	open: boolean;
 	selected: boolean;
 	select: () => void;
@@ -878,7 +875,6 @@ function Row({
 	onImportAudit: (value: NpmAuditResult) => void;
 }) {
 	const [graph, setGraph] = useState(false);
-	const [alertQuery, setAlertQuery] = useState("");
 	const [importError, setImportError] = useState("");
 	async function importLocal(file: File | undefined) {
 		if (!file) return;
@@ -1112,19 +1108,7 @@ function Row({
 						{sc === 100 ? "100*" : sc}
 					</Badge>
 				</td>
-				<td className="px-3 py-3 text-[11px] text-(--sc-muted)">
-					{insight
-						? insight.workflow.state === "none"
-							? "Sem workflows"
-							: insight.workflow.state === "success"
-								? "Sucesso"
-								: insight.workflow.state === "failure"
-									? "Falhou"
-									: insight.workflow.state === "unknown"
-										? "Indisponível"
-										: insight.workflow.state
-						: "Aguardando"}
-				</td>
+				<td className="px-3 py-3"><BuildStatusBadge state={insight?.workflow.state} /></td>
 				<td className="whitespace-nowrap px-3 py-3 text-[11px] text-(--sc-muted)">
 					{humanDate(insight?.latestCommitAt)}
 				</td>
@@ -1147,9 +1131,17 @@ function Row({
 			{open && (
 				<tr className="sc-border border-t bg-(--sc-soft)">
 					<td colSpan={9} className="p-4">
-						<RepositoryHistory repository={repo.fullName} revision={historyRevision} />
-						<div className="grid gap-5 lg:grid-cols-2">
-							<section className="space-y-3">
+						<div className="flex flex-col gap-6">
+							<RepositorySecurity
+                insight={insight}
+                scannedAt={scan?.scannedAt}
+                audit={audit}
+                auditing={auditing}
+                auditNow={auditNow}
+                onImportAuditFile={(file) => void importLocal(file)}
+                importError={importError}
+              />
+							<Card className="space-y-3 p-4 shadow-none">
 								<div className="flex flex-wrap items-center justify-between gap-2">
 									<h3 className="text-xs font-semibold">
 										Dependências e versões
@@ -1263,287 +1255,7 @@ function Row({
 										Graph e comparar pacotes npm.
 									</p>
 								)}
-							</section>
-							<section>
-								<div className="mb-4 rounded-xl border border-(--sc-border) p-3">
-									<div className="flex flex-wrap items-center justify-between gap-2">
-										<h3 className="text-xs font-semibold">
-											Auditoria npm
-										</h3>
-										<div className="flex gap-2">
-											<Button
-												onClick={auditNow}
-												disabled={auditing}
-												size="sm"
-												variant="outline"
-												
-											>
-												{auditing ? (
-													<LoaderCircle className="size-3 animate-spin" />
-												) : (
-													<ShieldAlert className="size-3" />
-												)}{" "}
-												Auditar lockfile
-											</Button>
-											<label className="cursor-pointer rounded-md border border-(--sc-border) bg-(--sc-soft) px-2 py-2 text-[11px] hover:bg-[#e6e6e8]">
-												Importar audit local
-												<input
-													type="file"
-													accept=".json,application/json"
-													className="sr-only"
-													onChange={(event) =>
-														void importLocal(
-															event.target
-																.files?.[0],
-														)
-													}
-												/>
-											</label>
-										</div>
-									</div>
-									{audit?.status === "ready" ? (
-										<div className="mt-3 max-h-[420px] space-y-2 overflow-y-auto">
-											<p className="text-xs text-(--sc-text)">
-												{audit.source === "local"
-													? "npm audit local"
-													: "npm Registry, lockfile GitHub"}
-												: <strong>{audit.total}</strong>{" "}
-												ocorrência(s)
-											</p>
-											<div className="flex flex-wrap gap-1">
-												<Pill
-													type="critical"
-													label="Críticas"
-													value={audit.critical}
-												/>
-												<Pill
-													type="high"
-													label="Altas"
-													value={audit.high}
-												/>
-												<Pill
-													type="medium"
-													label="Moderadas"
-													value={audit.moderate}
-												/>
-												<Pill
-													type="low"
-													label="Baixas"
-													value={audit.low}
-												/>
-											</div>
-											<div className="grid grid-cols-3 gap-2">
-												<div className="rounded-[20px] border border-(--sc-border) p-3">
-													<span className="block text-[11px] text-(--sc-muted)">
-														Alertas GHSA
-													</span>
-													<strong className="text-xl">
-														{insight?.alerts ??
-															"N/D"}
-													</strong>
-													<small className="block text-[10px] text-(--sc-muted)">
-														Dependabot
-													</small>
-												</div>
-												<div className="rounded-[20px] border border-(--sc-border) p-3">
-													<span className="block text-[11px] text-(--sc-muted)">
-														Pacotes afetados
-													</span>
-													<strong className="text-xl">
-														{audit.source ===
-														"local"
-															? (audit.affectedPackages ??
-																"N/D")
-															: "N/D"}
-													</strong>
-													<small className="block text-[10px] text-(--sc-muted)">
-														npm audit local
-													</small>
-												</div>
-												<div className="rounded-[20px] border border-(--sc-border) p-3">
-													<span className="block text-[11px] text-(--sc-muted)">
-														Pacotes de origem
-													</span>
-													<strong className="text-xl">
-														{audit.source ===
-														"local"
-															? (audit
-																	.sourcePackages
-																	?.length ??
-																"N/D")
-															: "N/D"}
-													</strong>
-													<small className="block text-[10px] text-(--sc-muted)">
-														Falhas diretas
-													</small>
-												</div>
-											</div>
-											{audit.source === "local" &&
-											audit.sourcePackages?.length ? (
-												<p className="text-xs text-(--sc-muted)">
-													Origem:{" "}
-													{audit.sourcePackages.join(
-														", ",
-													)}
-												</p>
-											) : null}
-											<p className="text-[11px] leading-5 text-(--sc-muted)">
-												{audit.note}
-											</p>
-											{audit.findings.map(
-												(finding, index) => (
-													<p
-														className="text-[11px] text-(--sc-muted)"
-														key={
-															finding.packageName +
-															index
-														}
-													>
-														{finding.url ? (
-															<a
-																href={
-																	finding.url
-																}
-																target="_blank"
-																rel="noreferrer"
-																className="sc-link underline"
-															>
-																{
-																	finding.packageName
-																}
-																:{" "}
-																{finding.title}
-															</a>
-														) : (
-															<span>
-																{
-																	finding.packageName
-																}
-																:{" "}
-																{finding.title}
-															</span>
-														)}
-													</p>
-												),
-											)}
-										</div>
-									) : (
-										audit && (
-											<p className="mt-2 text-xs text-(--sc-warning)">
-												{audit.message}
-											</p>
-										)
-									)}
-									{importError && (
-										<p
-											role="alert"
-											className="mt-2 text-xs text-(--sc-danger)"
-										>
-											{importError}
-										</p>
-									)}
-									<p className="mt-2 text-[11px] text-(--sc-muted)">
-										Gere localmente: npm audit --json &gt;
-										audit.json. Os resultados podem diferir
-										do Dependabot.
-									</p>
-								</div>
-								<h3 className="mb-3 text-xs font-semibold">
-									Vulnerabilidades do Dependabot e atividade
-								</h3>
-								<div className="space-y-2">
-									<div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-										<p className="text-xs text-(--sc-muted)">
-											Todos os alertas abertos:{" "}
-											{insight?.alerts ?? "N/D"}
-											{insight?.truncatedAlerts
-												? " (parcial após 20 páginas)"
-												: ""}
-										</p>
-										<Input
-											aria-label="Filtrar vulnerabilidades"
-											placeholder="Filtrar por pacote ou descrição"
-											className="h-8 w-full max-w-xs text-xs"
-											value={alertQuery}
-											onChange={(event) =>
-												setAlertQuery(
-													event.target.value,
-												)
-											}
-										/>
-									</div>
-									<div className="max-h-[420px] space-y-2 overflow-y-auto pr-1">
-										{insight?.allAlerts
-											?.filter((alert) =>
-												(
-													alert.packageName +
-													" " +
-													alert.summary
-												)
-													.toLowerCase()
-													.includes(
-														alertQuery.toLowerCase(),
-													),
-											)
-											.map((alert) => (
-												<a
-													key={alert.number}
-													href={alert.url}
-													target="_blank"
-													rel="noreferrer"
-													className="sc-panel flex items-start gap-2 rounded-xl border p-3 text-xs hover:opacity-80"
-												>
-													<Badge variant="custom" className={variants[alert.severity]}>{alert.severity}</Badge>
-													<span className="min-w-0 flex-1">
-														<strong className="block text-(--sc-text)">
-															{alert.packageName}
-														</strong>
-														<span className="text-(--sc-muted)">
-															{alert.summary}
-														</span>
-													</span>
-													<ArrowUpRight className="size-3 shrink-0" />
-												</a>
-											))}
-										{insight?.allAlerts?.length === 0 && (
-											<p className="text-xs text-(--sc-muted)">
-												Nenhum alerta aberto nesta
-												consulta.
-											</p>
-										)}
-									</div>
-									{insight?.errors.map((message) => (
-										<p
-											className="sc-warning text-xs"
-											key={message}
-										>
-											{message}
-										</p>
-									))}
-									<div className="border-t border-(--sc-border) pt-3 text-xs text-(--sc-muted)">
-										<p>
-											Último commit:{" "}
-											{insight?.latestCommitMessage ??
-												"Não disponível"}
-										</p>
-										<p className="mt-1">
-											Última leitura do SBOM:{" "}
-											{humanDate(scan?.scannedAt)}
-										</p>
-										{insight?.workflow.url && (
-											<a
-												href={insight.workflow.url}
-												target="_blank"
-												rel="noreferrer"
-												className="mt-2 inline-flex items-center gap-1 underline"
-											>
-												Ver workflow{" "}
-												<ArrowUpRight className="size-3" />
-											</a>
-										)}
-									</div>
-								</div>
-							</section>
+							</Card>
 						</div>
 					</td>
 				</tr>

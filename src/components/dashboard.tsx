@@ -25,6 +25,9 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { BuildStatusBadge } from "@/components/build-status-badge";
+import { RepositorySecurity } from "@/components/repository-security";
+import { Card } from "@/components/ui/card";
 import { securityScore as score, compareRepositoryRisk } from "@/lib/security-score";
 import type {
 	OverviewResponse,
@@ -872,7 +875,6 @@ function Row({
 	onImportAudit: (value: NpmAuditResult) => void;
 }) {
 	const [graph, setGraph] = useState(false);
-	const [alertQuery, setAlertQuery] = useState("");
 	const [importError, setImportError] = useState("");
 	async function importLocal(file: File | undefined) {
 		if (!file) return;
@@ -1106,19 +1108,7 @@ function Row({
 						{sc === 100 ? "100*" : sc}
 					</Badge>
 				</td>
-				<td className="px-3 py-3 text-[11px] text-(--sc-muted)">
-					{insight
-						? insight.workflow.state === "none"
-							? "Sem workflows"
-							: insight.workflow.state === "success"
-								? "Sucesso"
-								: insight.workflow.state === "failure"
-									? "Falhou"
-									: insight.workflow.state === "unknown"
-										? "Indisponível"
-										: insight.workflow.state
-						: "Aguardando"}
-				</td>
+				<td className="px-3 py-3"><BuildStatusBadge state={insight?.workflow.state} /></td>
 				<td className="whitespace-nowrap px-3 py-3 text-[11px] text-(--sc-muted)">
 					{humanDate(insight?.latestCommitAt)}
 				</td>
@@ -1142,110 +1132,8 @@ function Row({
 				<tr className="sc-border border-t bg-(--sc-soft)">
 					<td colSpan={9} className="p-4">
 						<div className="flex flex-col gap-6">
-							<section className="space-y-3 rounded-xl border border-(--sc-border) bg-(--sc-surface) p-4">
-								<h3 className="mb-3 text-xs font-semibold">
-									Vulnerabilidades do Dependabot, malware e atividade
-								</h3>
-								<div className="space-y-2">
-									<div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-										<p className="text-xs text-(--sc-muted)">
-											Todos os alertas abertos:{" "}
-											{insight?.alerts ?? "N/D"}
-											{insight?.truncatedAlerts
-												? " (parcial após 20 páginas)"
-												: ""}
-										</p>
-										{(insight?.allAlerts ?? []).some((alert) => alert.malware) && (
-											<Badge variant="custom" className={variants.critical}>
-												Malware: {insight?.allAlerts.filter((alert) => alert.malware).length}
-											</Badge>
-										)}
-										<Input
-											aria-label="Filtrar vulnerabilidades"
-											placeholder="Filtrar por pacote ou descrição"
-											className="h-8 w-full max-w-xs text-xs"
-											value={alertQuery}
-											onChange={(event) =>
-												setAlertQuery(
-													event.target.value,
-												)
-											}
-										/>
-									</div>
-									<div className="max-h-[420px] space-y-2 overflow-y-auto pr-1">
-										{insight?.allAlerts
-											?.filter((alert) =>
-												(
-													alert.packageName +
-													" " +
-													alert.summary +
-													(alert.malware ? " malware" : "")
-												)
-													.toLowerCase()
-													.includes(
-														alertQuery.toLowerCase(),
-													),
-											)
-											.map((alert) => (
-												<a
-													key={alert.number}
-													href={alert.url}
-													target="_blank"
-													rel="noreferrer"
-													className="sc-panel flex items-start gap-2 rounded-xl border p-3 text-xs hover:opacity-80"
-												>
-													<Badge variant="custom" className={alert.malware ? variants.critical : variants[alert.severity]}>{alert.malware ? "Malware" : alert.severity}</Badge>
-													<span className="min-w-0 flex-1">
-														<strong className="block text-(--sc-text)">
-															{alert.packageName}
-														</strong>
-														<span className="text-(--sc-muted)">
-															{alert.summary}
-														</span>
-													</span>
-													<ArrowUpRight className="size-3 shrink-0" />
-												</a>
-											))}
-										{insight?.allAlerts?.length === 0 && (
-											<p className="text-xs text-(--sc-muted)">
-												Nenhum alerta aberto nesta
-												consulta.
-											</p>
-										)}
-									</div>
-									{insight?.errors.map((message) => (
-										<p
-											className="sc-warning text-xs"
-											key={message}
-										>
-											{message}
-										</p>
-									))}
-									<div className="border-t border-(--sc-border) pt-3 text-xs text-(--sc-muted)">
-										<p>
-											Último commit:{" "}
-											{insight?.latestCommitMessage ??
-												"Não disponível"}
-										</p>
-										<p className="mt-1">
-											Última leitura do SBOM:{" "}
-											{humanDate(scan?.scannedAt)}
-										</p>
-										{insight?.workflow.url && (
-											<a
-												href={insight.workflow.url}
-												target="_blank"
-												rel="noreferrer"
-												className="mt-2 inline-flex items-center gap-1 underline"
-											>
-												Ver workflow{" "}
-												<ArrowUpRight className="size-3" />
-											</a>
-										)}
-									</div>
-								</div>
-							</section>
-							<section className="space-y-3">
+							<RepositorySecurity insight={insight} scannedAt={scan?.scannedAt} />
+							<Card className="space-y-3 p-4 shadow-none">
 								<div className="flex flex-wrap items-center justify-between gap-2">
 									<h3 className="text-xs font-semibold">
 										Dependências e versões
@@ -1359,8 +1247,8 @@ function Row({
 										Graph e comparar pacotes npm.
 									</p>
 								)}
-							</section>
-							<section>
+							</Card>
+							<Card className="p-4 shadow-none">
 								<div className="mb-4 rounded-xl border border-(--sc-border) p-3">
 									<div className="flex flex-wrap items-center justify-between gap-2">
 										<h3 className="text-xs font-semibold">
@@ -1545,7 +1433,7 @@ function Row({
 									</p>
 								</div>
 								
-							</section>
+							</Card>
 						</div>
 					</td>
 				</tr>

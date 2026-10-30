@@ -15,6 +15,7 @@
 	"observability": {
 		"enabled": true
 	},
+	"d1_databases": [{ "binding": "DB", "database_name": "sitecare-db", "database_id": "c45eb449-b7f9-4246-8cbc-142a5e5bab51" }],
 	"upload_source_maps": true,
 	"triggers": { "crons": ["0 * * * *"] }
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { ArrowUpRight, GitCommitHorizontal, LoaderCircle, PackageSearch, ShieldAlert } from "lucide-react";
+import { ArrowUpRight, GitCommitHorizontal, LoaderCircle, PackageSearch, RefreshCw, ShieldAlert } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import type { NpmAuditResult } from "@/types/npm-audit";
@@ -63,6 +63,10 @@ function SummaryCard({
 export function RepositorySecurity({
   insight,
   scannedAt,
+  refreshing,
+  refreshDisabled,
+  refreshNow,
+  refreshError,
   audit,
   auditing,
   auditNow,
@@ -71,6 +75,10 @@ export function RepositorySecurity({
 }: {
   insight?: RepositoryInsight;
   scannedAt?: string;
+  refreshing: boolean;
+  refreshDisabled: boolean;
+  refreshNow: () => void;
+  refreshError?: string;
   audit?: NpmAuditResult;
   auditing: boolean;
   auditNow: () => void;
@@ -119,6 +127,10 @@ export function RepositorySecurity({
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
+              <Button onClick={refreshNow} disabled={refreshDisabled} size="sm" variant="outline">
+                <RefreshCw className={`size-3 ${refreshing ? "animate-spin" : ""}`} />
+                {refreshing ? "Atualizando..." : "Atualizar repositório"}
+              </Button>
               <Button onClick={auditNow} disabled={auditing} size="sm" variant="outline">
                 {auditing ? <LoaderCircle className="size-3 animate-spin" /> : <ShieldAlert className="size-3" />}
                 {auditing ? "Auditando..." : "Auditar lockfile"}
@@ -206,6 +218,9 @@ export function RepositorySecurity({
               </div>
             </TabsContent>
           </Tabs>
+          {refreshError && (
+            <p role="alert" className="text-xs text-(--sc-danger)">{refreshError}</p>
+          )}
           {importError && (
             <p role="alert" className="text-xs text-(--sc-danger)">{importError}</p>
           )}

@@ -1,8 +1,10 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { ArrowUpRight, GitCommitHorizontal, PackageSearch, ShieldAlert } from "lucide-react";
+import { ArrowUpRight, GitCommitHorizontal, LoaderCircle, PackageSearch, ShieldAlert } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { Button, buttonVariants } from "@/components/ui/button";
+import type { NpmAuditResult } from "@/types/npm-audit";
 import { BuildStatusBadge } from "@/components/build-status-badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -19,6 +21,16 @@ const severityColors: Record<SecurityAlert["severity"], string> = {
   medium: "bg-[#ffb829]/15 text-[#845600] dark:bg-[#ffb829]/15 dark:text-[#ffb829]",
   low: "bg-[#beff50]/20 text-[#426c00] dark:bg-[#beff50]/15 dark:text-[#beff50]",
   unknown: "bg-(--sc-soft) text-(--sc-muted)",
+};
+
+const tabColors: Record<SeverityTab, string> = {
+  all: "bg-(--sc-surface) text-(--sc-text) data-[state=active]:border-(--sc-border)",
+  critical: "bg-[#ff2b3a]/10 text-[#c91829] dark:text-[#ff2b3a] data-[state=active]:bg-[#ff2b3a]/20 data-[state=active]:text-[#c91829] dark:data-[state=active]:text-[#ff2b3a] data-[state=active]:border-[#ff2b3a]/50",
+  high: "bg-[#ff682c]/10 text-[#b9440c] dark:text-[#ff682c] data-[state=active]:bg-[#ff682c]/20 data-[state=active]:text-[#b9440c] dark:data-[state=active]:text-[#ff682c] data-[state=active]:border-[#ff682c]/50",
+  medium: "bg-[#ffb829]/15 text-[#845600] dark:text-[#ffb829] data-[state=active]:bg-[#ffb829]/25 data-[state=active]:text-[#845600] dark:data-[state=active]:text-[#ffb829] data-[state=active]:border-[#ffb829]/60",
+  low: "bg-[#beff50]/20 text-[#426c00] dark:text-[#beff50] data-[state=active]:bg-[#beff50]/30 data-[state=active]:text-[#426c00] dark:data-[state=active]:text-[#beff50] data-[state=active]:border-[#beff50]/60",
+  unknown: "bg-(--sc-soft) text-(--sc-muted) data-[state=active]:border-(--sc-border)",
+  malware: "bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300 data-[state=active]:border-rose-500/50 data-[state=active]:bg-rose-200 dark:data-[state=active]:bg-rose-900",
 };
 
 function formattedDate(value?: string | null) {
@@ -51,9 +63,19 @@ function SummaryCard({
 export function RepositorySecurity({
   insight,
   scannedAt,
+  audit,
+  auditing,
+  auditNow,
+  onImportAuditFile,
+  importError,
 }: {
   insight?: RepositoryInsight;
   scannedAt?: string;
+  audit?: NpmAuditResult;
+  auditing: boolean;
+  auditNow: () => void;
+  onImportAuditFile: (file: File | undefined) => void;
+  importError: string;
 }) {
   const [tab, setTab] = useState<SeverityTab>("all");
   const [query, setQuery] = useState("");
@@ -85,14 +107,36 @@ export function RepositorySecurity({
   return (
     <div className="space-y-4">
       <Card>
-        <CardHeader className="gap-1">
-          <CardTitle className="flex items-center gap-2">
-            <ShieldAlert className="size-4 text-(--sc-muted)" />
-            Vulnerabilidades do Dependabot, malware e atividade
-          </CardTitle>
-          <p className="text-xs text-(--sc-muted)">
-            Alertas abertos do GitHub, organizados por severidade e acompanhados de atividade recente.
-          </p>
+        <CardHeader className="gap-3">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0 space-y-1">
+              <CardTitle className="flex items-center gap-2">
+                <ShieldAlert className="size-4 shrink-0 text-(--sc-muted)" />
+                Vulnerabilidades do Dependabot, malware e atividade
+              </CardTitle>
+              <p className="text-xs text-(--sc-muted)">
+                Alertas abertos do GitHub organizados por severidade e atividade recente.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button onClick={auditNow} disabled={auditing} size="sm" variant="outline">
+                {auditing ? <LoaderCircle className="size-3 animate-spin" /> : <ShieldAlert className="size-3" />}
+                {auditing ? "Auditando..." : "Auditar lockfile"}
+              </Button>
+              <label className={buttonVariants({ variant: "outline", size: "sm", className: "cursor-pointer focus-within:outline-2 focus-within:outline-(--sc-blue)" })}>
+                Importar audit local
+                <input
+                  type="file"
+                  accept=".json,application/json"
+                  className="sr-only"
+                  onChange={(event) => {
+                    onImportAuditFile(event.target.files?.[0]);
+                    event.target.value = "";
+                  }}
+                />
+              </label>
+            </div>
+          </div>
         </CardHeader>
         <CardContent className="mt-4 space-y-4">
           <div className="grid grid-cols-2 gap-2 xl:grid-cols-4">
@@ -114,7 +158,7 @@ export function RepositorySecurity({
             <div className="flex flex-wrap items-center justify-between gap-3">
               <TabsList aria-label="Filtrar alertas por severidade" className="w-auto max-w-full">
                 {options.map((option) => (
-                  <TabsTrigger key={option.value} value={option.value}>
+                  <TabsTrigger key={option.value} value={option.value} className={tabColors[option.value]}>
                     {option.label}
                     <span className="tabular-nums text-[10px] opacity-70">{option.count}</span>
                   </TabsTrigger>
@@ -162,6 +206,47 @@ export function RepositorySecurity({
               </div>
             </TabsContent>
           </Tabs>
+          {importError && (
+            <p role="alert" className="text-xs text-(--sc-danger)">{importError}</p>
+          )}
+          {audit?.status === "ready" && (
+            <div className="rounded-xl border border-(--sc-border) bg-(--sc-soft) p-3 text-xs">
+              <div className="flex flex-wrap items-center gap-2">
+                <strong className="text-(--sc-text)">Resultado da auditoria do lockfile</strong>
+                <Badge variant="muted">{audit.source === "local" ? "npm audit local" : "npm Registry"}</Badge>
+                <span className="font-semibold tabular-nums">{audit.total} ocorrência(s)</span>
+                {audit.partial && <Badge variant="warning">Parcial</Badge>}
+              </div>
+              <p className="mt-2 text-[11px] text-(--sc-muted)">{audit.note}</p>
+              {audit.source === "local" && audit.affectedPackages !== null && (
+                <p className="mt-1 text-[11px] text-(--sc-muted)">{audit.affectedPackages} pacote(s) afetado(s)</p>
+              )}
+              {audit.findings.length > 0 && (
+                <details className="mt-2">
+                  <summary className="cursor-pointer font-medium text-(--sc-text)">
+                    Ver {audit.findings.length} aviso(s) da auditoria
+                  </summary>
+                  <ul className="mt-2 max-h-48 space-y-1.5 overflow-y-auto">
+                    {audit.findings.map((finding, index) => (
+                      <li key={`${finding.packageName}-${index}`} className="text-[11px] text-(--sc-muted)">
+                        {finding.url ? (
+                          <a className="hover:underline" href={finding.url} target="_blank" rel="noreferrer">
+                            {finding.packageName}: {finding.title}
+                          </a>
+                        ) : (
+                          <span>{finding.packageName}: {finding.title}</span>
+                        )}
+                        <span className="ml-1">({finding.severity})</span>
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              )}
+            </div>
+          )}
+          {audit && audit.status !== "ready" && (
+            <p role="status" className="text-xs text-(--sc-warning)">{audit.message}</p>
+          )}
           <p className="text-[11px] text-(--sc-muted)">
             A aba Malware inclui apenas avisos explicitamente identificados pelo GitHub. Não é uma varredura antimalware independente.
           </p>

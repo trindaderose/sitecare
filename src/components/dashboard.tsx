@@ -37,6 +37,7 @@ import type {
 } from "@/types/github";
 import type { SbomResponse, SbomSummary } from "@/types/sbom";
 import type { NpmAuditResult } from "@/types/npm-audit";
+import { auditRefreshNotice } from "@/lib/audit-refresh";
 
 type Scan = {
 	status: "idle" | "pending" | "ready" | "error";
@@ -210,6 +211,7 @@ export function Dashboard() {
 	const [insights, setInsights] = useState<RepositoryInsight[]>([]);
 	const [scans, setScans] = useState<Record<string, Scan>>({});
 	const [audits, setAudits] = useState<Record<string, NpmAuditResult>>({});
+	const [auditNotices, setAuditNotices] = useState<Record<string, string>>({});
 	const [auditing, setAuditing] = useState<string | null>(null);
 	const scanRef = useRef<Record<string, Scan>>({});
 	const activeScan = useRef(new Set<string>());
@@ -271,31 +273,62 @@ export function Dashboard() {
 	);
 
 	const refreshOne = useCallback(async (repo: Repository) => {
-		setRefreshingRepo(repo.fullName);
-		setRefreshErrors((previous) => ({ ...previous, [repo.fullName]: "" }));
+		const name = repo.fullName;
+		const previousAudit = audits[name];
+		setRefreshingRepo(name);
+		setAuditing(name);
+		setRefreshErrors((previous) => ({ ...previous, [name]: "" }));
+		setAuditNotices((previous) => ({ ...previous, [name]: "" }));
+
 		try {
-			const response = await read<OverviewResponse>(
-				"/api/github/overview",
-				post({
-					repositories: [{ fullName: repo.fullName, defaultBranch: repo.defaultBranch }],
-				}),
-			);
-			const updated = response.inspections.find((item) => item.fullName === repo.fullName);
-			if (!updated) throw new Error("A consulta não retornou dados deste repositório.");
-			setInsights((previous) =>
-				previous.some((item) => item.fullName === repo.fullName)
-					? previous.map((item) => (item.fullName === repo.fullName ? updated : item))
-					: [...previous, updated],
-			);
-		} catch (cause) {
-			setRefreshErrors((previous) => ({
-				...previous,
-				[repo.fullName]: cause instanceof Error ? cause.message : "Falha ao atualizar repositório.",
-			}));
+			// Independent sources: a failure in one must not discard a successful update in the other.
+			const [overview, audit] = await Promise.allSettled([
+				read<OverviewResponse>(
+					"/api/github/overview",
+					post({ repositories: [{ fullName: name, defaultBranch: repo.defaultBranch }] }),
+				),
+				read<NpmAuditResult>(
+					"/api/github/npm-audit",
+					post({ fullName: name, defaultBranch: repo.defaultBranch }),
+				),
+			]);
+
+			const errors: string[] = [];
+			if (overview.status === "fulfilled") {
+				const updated = overview.value.inspections.find((item) => item.fullName === name);
+				if (updated) {
+					setInsights((previous) =>
+						previous.some((item) => item.fullName === name)
+							? previous.map((item) => (item.fullName === name ? updated : item))
+							: [...previous, updated],
+					);
+				} else {
+					errors.push("A consulta do GitHub não retornou dados deste repositório.");
+				}
+			} else {
+				errors.push("GitHub: " + (overview.reason instanceof Error ? overview.reason.message : "Falha ao atualizar alertas."));
+			}
+
+			if (audit.status === "fulfilled") {
+				const result = audit.value;
+				setAudits((previous) => ({ ...previous, [name]: result }));
+				const notice = auditRefreshNotice(previousAudit, result);
+				if (notice) setAuditNotices((previous) => ({ ...previous, [name]: notice }));
+			} else {
+				setAudits((previous) => ({
+					...previous,
+					[name]: {
+						status: "error",
+						message: audit.reason instanceof Error ? audit.reason.message : "Falha ao atualizar auditoria.",
+					},
+				}));
+			}
+			setRefreshErrors((previous) => ({ ...previous, [name]: errors.join(" ") }));
 		} finally {
 			setRefreshingRepo(null);
+			setAuditing(null);
 		}
-	}, []);
+	}, [audits]);
 
 	const scanOne = useCallback(async (name: string) => {
 		if (activeScan.current.has(name)) return;
@@ -796,8 +829,9 @@ export function Dashboard() {
 														sbom={sbom}
 														sc={sc}
 										refreshing={refreshingRepo === repo.fullName}
-										refreshDisabled={checking || refreshingRepo !== null}
+										refreshDisabled={checking || refreshingRepo !== null || auditing !== null}
 										refreshError={refreshErrors[repo.fullName]}
+										auditNotice={auditNotices[repo.fullName]}
 										refreshNow={() => void refreshOne(repo)}
 														open={open}
 														selected={selected.includes(
@@ -885,6 +919,7 @@ function Row({
 	refreshing,
 	refreshDisabled,
 	refreshError,
+	auditNotice,
 	refreshNow,
 	open,
 	selected,
@@ -904,6 +939,7 @@ function Row({
 	refreshing: boolean;
 	refreshDisabled: boolean;
 	refreshError?: string;
+	auditNotice?: string;
 	refreshNow: () => void;
 	open: boolean;
 	selected: boolean;
@@ -1178,6 +1214,7 @@ function Row({
                 refreshDisabled={refreshDisabled}
                 refreshNow={refreshNow}
                 refreshError={refreshError}
+                auditNotice={auditNotice}
                 insight={insight}
                 scannedAt={scan?.scannedAt}
                 audit={audit}

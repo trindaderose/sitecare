@@ -162,6 +162,7 @@ export async function inspectRepository(fullName: string, defaultBranch: string)
       const result = await request("/repos/" + slug + "/dependabot/alerts?state=open&per_page=100&page=" + page);
       if (!result.ok || !Array.isArray(result.data)) {
         errors.push("Falha ao carregar páginas adicionais do Dependabot.");
+        truncatedAlerts = true;
         break;
       }
       collected.push(...result.data.map(parseAlert).filter((alert): alert is SecurityAlert => alert !== null));
@@ -170,7 +171,7 @@ export async function inspectRepository(fullName: string, defaultBranch: string)
     }
     allAlerts = collected;
     alerts = collected.length;
-    truncatedAlerts = next;
+    truncatedAlerts = truncatedAlerts || next;
     critical = collected.filter((alert) => alert.severity === "critical").length;
     high = collected.filter((alert) => alert.severity === "high").length;
     medium = collected.filter((alert) => alert.severity === "medium").length;

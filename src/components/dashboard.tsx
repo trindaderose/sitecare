@@ -25,6 +25,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { RepositoryHistory } from "@/components/repository-history";
 import { securityScore as score, compareRepositoryRisk } from "@/lib/security-score";
 import type {
 	OverviewResponse,
@@ -1127,6 +1128,7 @@ function Row({
 			{open && (
 				<tr className="sc-border border-t bg-(--sc-soft)">
 					<td colSpan={9} className="p-4">
+						<RepositoryHistory repository={repo.fullName} />
 						<div className="grid gap-5 lg:grid-cols-2">
 							<section className="space-y-3">
 								<div className="flex flex-wrap items-center justify-between gap-2">

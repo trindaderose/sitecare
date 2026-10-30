@@ -218,6 +218,8 @@ export function Dashboard() {
 	const [query, setQuery] = useState("");
 	const [loading, setLoading] = useState(true);
 	const [checking, setChecking] = useState(false);
+	const [refreshingRepo, setRefreshingRepo] = useState<string | null>(null);
+	const [refreshErrors, setRefreshErrors] = useState<Record<string, string>>({});
 	const [error, setError] = useState("");
 
 	const syncMonitored = useCallback(async (names: string[]) => {
@@ -267,6 +269,33 @@ export function Dashboard() {
 		},
 		[],
 	);
+
+	const refreshOne = useCallback(async (repo: Repository) => {
+		setRefreshingRepo(repo.fullName);
+		setRefreshErrors((previous) => ({ ...previous, [repo.fullName]: "" }));
+		try {
+			const response = await read<OverviewResponse>(
+				"/api/github/overview",
+				post({
+					repositories: [{ fullName: repo.fullName, defaultBranch: repo.defaultBranch }],
+				}),
+			);
+			const updated = response.inspections.find((item) => item.fullName === repo.fullName);
+			if (!updated) throw new Error("A consulta não retornou dados deste repositório.");
+			setInsights((previous) =>
+				previous.some((item) => item.fullName === repo.fullName)
+					? previous.map((item) => (item.fullName === repo.fullName ? updated : item))
+					: [...previous, updated],
+			);
+		} catch (cause) {
+			setRefreshErrors((previous) => ({
+				...previous,
+				[repo.fullName]: cause instanceof Error ? cause.message : "Falha ao atualizar repositório.",
+			}));
+		} finally {
+			setRefreshingRepo(null);
+		}
+	}, []);
 
 	const scanOne = useCallback(async (name: string) => {
 		if (activeScan.current.has(name)) return;
@@ -766,6 +795,10 @@ export function Dashboard() {
 														scan={scan}
 														sbom={sbom}
 														sc={sc}
+										refreshing={refreshingRepo === repo.fullName}
+										refreshDisabled={checking || refreshingRepo !== null}
+										refreshError={refreshErrors[repo.fullName]}
+										refreshNow={() => void refreshOne(repo)}
 														open={open}
 														selected={selected.includes(
 															repo.fullName,
@@ -849,6 +882,10 @@ function Row({
 	scan,
 	sbom,
 	sc,
+	refreshing,
+	refreshDisabled,
+	refreshError,
+	refreshNow,
 	open,
 	selected,
 	select,
@@ -864,6 +901,10 @@ function Row({
 	scan?: Scan;
 	sbom?: SbomSummary;
 	sc: number;
+	refreshing: boolean;
+	refreshDisabled: boolean;
+	refreshError?: string;
+	refreshNow: () => void;
 	open: boolean;
 	selected: boolean;
 	select: () => void;
@@ -1133,6 +1174,10 @@ function Row({
 					<td colSpan={9} className="p-4">
 						<div className="flex flex-col gap-6">
 							<RepositorySecurity
+                refreshing={refreshing}
+                refreshDisabled={refreshDisabled}
+                refreshNow={refreshNow}
+                refreshError={refreshError}
                 insight={insight}
                 scannedAt={scan?.scannedAt}
                 audit={audit}

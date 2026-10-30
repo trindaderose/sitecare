@@ -120,6 +120,7 @@ function parseAlert(value: unknown): SecurityAlert | null {
     packageName: string(pkg.name) ?? "Dependência desconhecida",
     summary: string(advisory.summary) ?? "Alerta de segurança",
     url,
+    malware: advisory.type === "malware",
   };
 }
 

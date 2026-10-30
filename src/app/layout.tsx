@@ -15,6 +15,10 @@ const googleSans = Google_Sans({
   weight: "variable",
   style: ["normal", "italic"],
   axes: ["opsz"],
+  // Next 16.4.3 lacks Google Sans fallback metrics; keep a standard fallback.
+  // This avoids repeated Turbopack warnings while preserving self-hosted Google Sans.
+  fallback: ["Arial", "Helvetica", "sans-serif"],
+  adjustFontFallback: false,
 });
 
 export const metadata: Metadata = {

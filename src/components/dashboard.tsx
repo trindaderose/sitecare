@@ -25,6 +25,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { securityScore as score, compareRepositoryRisk } from "@/lib/security-score";
 import type {
 	OverviewResponse,
 	RepositoriesResponse,
@@ -91,17 +92,6 @@ function security(
 	if (!insight || insight.alerts === null || insight.truncatedAlerts)
 		return "unknown";
 	return insight.alerts > 0 ? "attention" : "healthy";
-}
-function score(insight?: RepositoryInsight): number {
-  // A bounded, transparent risk indicator: 0 is high risk and 100 is no
-  // known open alerts. Partial/unavailable data is flagged separately.
-  if (!insight) return 0;
-  const severityWeight =
-    insight.critical * 12 +
-    insight.high * 6 +
-    insight.medium * 2 +
-    insight.low * 0.5;
-  return Math.max(0, Math.min(100, Math.round(100 * Math.exp(-severityWeight / 30))));
 }
 function Pill({ value, label, type }: { value: number; label: string; type: keyof typeof variants }) {
   return <Badge variant="custom" className={variants[type]}>{label} <strong>{value}</strong></Badge>;
@@ -395,17 +385,7 @@ export function Dashboard() {
 				(filter === "all" ||
 					security(insightMap.get(repo.fullName)) === filter),
 		)
-		.sort((a, b) => {
-			const insightA = insightMap.get(a.fullName);
-			const insightB = insightMap.get(b.fullName);
-			// A provisional zero means "not verified", not "most vulnerable".
-			// Put repositories without a confirmed Dependabot response last.
-			const verifiedA = insightA?.alerts != null;
-			const verifiedB = insightB?.alerts != null;
-			if (verifiedA !== verifiedB) return verifiedA ? -1 : 1;
-			const difference = score(insightA) - score(insightB);
-			return difference || a.fullName.localeCompare(b.fullName, "pt-BR");
-		});
+		.sort((a, b) => compareRepositoryRisk(a, b, insightMap));
 	const vulnerabilities = monitored.reduce(
 		(sum, repo) => sum + (insightMap.get(repo.fullName)?.alerts ?? 0),
 		0,

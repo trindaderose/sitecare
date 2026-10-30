@@ -219,6 +219,19 @@ export function Dashboard() {
 	const [checking, setChecking] = useState(false);
 	const [error, setError] = useState("");
 
+	const syncMonitored = useCallback(async (names: string[]) => {
+		try {
+			const response = await fetch("/api/github/monitored", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ repositories: names }),
+			});
+			if (!response.ok) console.warn("SiteCare: failed to sync monitored repos", response.status);
+		} catch (error) {
+			console.warn("SiteCare: monitoring selection not synchronized", error);
+		}
+	}, []);
+
 	const refresh = useCallback(
 		async (available: Repository[], names: string[]) => {
 			if (!names.length) {
@@ -343,7 +356,7 @@ export function Dashboard() {
 		return () => {
 			mounted = false;
 		};
-	}, [refresh]);
+	}, [refresh, syncMonitored]);
 
 	const auditOne = useCallback(async (repo: Repository) => {
 		setAuditing(repo.fullName);
@@ -415,6 +428,7 @@ export function Dashboard() {
 				: selected;
 		setSelected(next);
 		localStorage.setItem(KEY, JSON.stringify(next));
+		void syncMonitored(next);
 		void refresh(repos, next);
 	}
 

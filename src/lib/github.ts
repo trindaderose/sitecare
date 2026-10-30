@@ -35,8 +35,8 @@ function githubUrl(value: unknown): string | null {
   return url && /^https:\/\/github\.com\//.test(url) ? url : null;
 }
 
-async function request(path: string): Promise<GitHubResult> {
-  const token = process.env.GITHUB_TOKEN;
+async function request(path: string, tokenOverride?: string): Promise<GitHubResult> {
+  const token = tokenOverride ?? process.env.GITHUB_TOKEN;
   if (!token) return { ok: false, status: 503 };
   try {
     const response = await fetch(API + path, {
@@ -123,12 +123,12 @@ function parseAlert(value: unknown): SecurityAlert | null {
   };
 }
 
-export async function inspectRepository(fullName: string, defaultBranch: string): Promise<RepositoryInsight> {
+export async function inspectRepository(fullName: string, defaultBranch: string, tokenOverride?: string): Promise<RepositoryInsight> {
   const slug = fullName.split("/").map(encodeURIComponent).join("/");
   const [alertsResponse, workflowsResponse, commitsResponse] = await Promise.all([
-    request("/repos/" + slug + "/dependabot/alerts?state=open&per_page=100"),
-    request("/repos/" + slug + "/actions/runs?per_page=1&branch=" + encodeURIComponent(defaultBranch)),
-    request("/repos/" + slug + "/commits?per_page=1&sha=" + encodeURIComponent(defaultBranch)),
+    request("/repos/" + slug + "/dependabot/alerts?state=open&per_page=100", tokenOverride),
+    request("/repos/" + slug + "/actions/runs?per_page=1&branch=" + encodeURIComponent(defaultBranch), tokenOverride),
+    request("/repos/" + slug + "/commits?per_page=1&sha=" + encodeURIComponent(defaultBranch), tokenOverride),
   ]);
 
   const errors: string[] = [];
@@ -159,7 +159,7 @@ export async function inspectRepository(fullName: string, defaultBranch: string)
     let next = alertsResponse.hasNext;
     let page = 2;
     while (next && page <= 20) {
-      const result = await request("/repos/" + slug + "/dependabot/alerts?state=open&per_page=100&page=" + page);
+      const result = await request("/repos/" + slug + "/dependabot/alerts?state=open&per_page=100&page=" + page, tokenOverride);
       if (!result.ok || !Array.isArray(result.data)) {
         errors.push("Falha ao carregar páginas adicionais do Dependabot.");
         truncatedAlerts = true;

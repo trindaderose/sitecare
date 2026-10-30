@@ -67,6 +67,7 @@ export function RepositorySecurity({
   refreshDisabled,
   refreshNow,
   refreshError,
+  auditNotice,
   audit,
   auditing,
   auditNow,
@@ -79,6 +80,7 @@ export function RepositorySecurity({
   refreshDisabled: boolean;
   refreshNow: () => void;
   refreshError?: string;
+  auditNotice?: string;
   audit?: NpmAuditResult;
   auditing: boolean;
   auditNow: () => void;
@@ -131,7 +133,7 @@ export function RepositorySecurity({
                 <RefreshCw className={`size-3 ${refreshing ? "animate-spin" : ""}`} />
                 {refreshing ? "Atualizando..." : "Atualizar repositório"}
               </Button>
-              <Button onClick={auditNow} disabled={auditing} size="sm" variant="outline">
+              <Button onClick={auditNow} disabled={auditing || refreshing} size="sm" variant="outline">
                 {auditing ? <LoaderCircle className="size-3 animate-spin" /> : <ShieldAlert className="size-3" />}
                 {auditing ? "Auditando..." : "Auditar lockfile"}
               </Button>
@@ -220,6 +222,9 @@ export function RepositorySecurity({
           </Tabs>
           {refreshError && (
             <p role="alert" className="text-xs text-(--sc-danger)">{refreshError}</p>
+          )}
+          {auditNotice && (
+            <p role="status" className="text-xs text-(--sc-muted)">{auditNotice}</p>
           )}
           {importError && (
             <p role="alert" className="text-xs text-(--sc-danger)">{importError}</p>

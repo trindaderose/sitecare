@@ -128,7 +128,7 @@ export async function inspectRepository(fullName: string, defaultBranch: string,
   const [alertsResponse, workflowsResponse, commitsResponse] = await Promise.all([
     request("/repos/" + slug + "/dependabot/alerts?state=open&per_page=100", tokenOverride),
     request("/repos/" + slug + "/actions/runs?per_page=1&branch=" + encodeURIComponent(defaultBranch), tokenOverride),
-    request("/repos/" + slug + "/commits?per_page=1&sha=" + encodeURIComponent(defaultBranch)),
+    request("/repos/" + slug + "/commits?per_page=1&sha=" + encodeURIComponent(defaultBranch), tokenOverride),
   ]);
 
   const errors: string[] = [];

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { compareRepositoryRisk, securityScore } from "./security-score";
+import { compareRepositoryRisk, securityScore } from "./security-score.ts";
 import type { Repository, RepositoryInsight } from "../types/github";
 
 function insight(values: Partial<RepositoryInsight> = {}): RepositoryInsight {

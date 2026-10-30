@@ -25,7 +25,6 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { RepositoryHistory } from "@/components/repository-history";
 import { securityScore as score, compareRepositoryRisk } from "@/lib/security-score";
 import type {
 	OverviewResponse,
@@ -206,7 +205,6 @@ export function Dashboard() {
 	const [viewer, setViewer] = useState("");
 	const [selected, setSelected] = useState<string[]>([]);
 	const [insights, setInsights] = useState<RepositoryInsight[]>([]);
-	const [historyRevision, setHistoryRevision] = useState(0);
 	const [scans, setScans] = useState<Record<string, Scan>>({});
 	const [audits, setAudits] = useState<Record<string, NpmAuditResult>>({});
 	const [auditing, setAuditing] = useState<string | null>(null);
@@ -253,7 +251,6 @@ export function Dashboard() {
 					}),
 				);
 				setInsights(response.inspections);
-				setHistoryRevision((previous) => previous + 1);
 				setError("");
 			} catch (cause) {
 				setError(
@@ -766,7 +763,6 @@ export function Dashboard() {
 														scan={scan}
 														sbom={sbom}
 														sc={sc}
-														historyRevision={historyRevision}
 														open={open}
 														selected={selected.includes(
 															repo.fullName,
@@ -850,7 +846,6 @@ function Row({
 	scan,
 	sbom,
 	sc,
-	historyRevision,
 	open,
 	selected,
 	select,
@@ -866,7 +861,6 @@ function Row({
 	scan?: Scan;
 	sbom?: SbomSummary;
 	sc: number;
-	historyRevision: number;
 	open: boolean;
 	selected: boolean;
 	select: () => void;
@@ -1147,8 +1141,110 @@ function Row({
 			{open && (
 				<tr className="sc-border border-t bg-(--sc-soft)">
 					<td colSpan={9} className="p-4">
-						<RepositoryHistory repository={repo.fullName} revision={historyRevision} />
-						<div className="grid gap-5 lg:grid-cols-2">
+						<div className="flex flex-col gap-6">
+							<section className="space-y-3 rounded-xl border border-(--sc-border) bg-(--sc-surface) p-4">
+								<h3 className="mb-3 text-xs font-semibold">
+									Vulnerabilidades do Dependabot, malware e atividade
+								</h3>
+								<div className="space-y-2">
+									<div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+										<p className="text-xs text-(--sc-muted)">
+											Todos os alertas abertos:{" "}
+											{insight?.alerts ?? "N/D"}
+											{insight?.truncatedAlerts
+												? " (parcial após 20 páginas)"
+												: ""}
+										</p>
+										{(insight?.allAlerts ?? []).some((alert) => alert.malware) && (
+											<Badge variant="custom" className={variants.critical}>
+												Malware: {insight?.allAlerts.filter((alert) => alert.malware).length}
+											</Badge>
+										)}
+										<Input
+											aria-label="Filtrar vulnerabilidades"
+											placeholder="Filtrar por pacote ou descrição"
+											className="h-8 w-full max-w-xs text-xs"
+											value={alertQuery}
+											onChange={(event) =>
+												setAlertQuery(
+													event.target.value,
+												)
+											}
+										/>
+									</div>
+									<div className="max-h-[420px] space-y-2 overflow-y-auto pr-1">
+										{insight?.allAlerts
+											?.filter((alert) =>
+												(
+													alert.packageName +
+													" " +
+													alert.summary +
+													(alert.malware ? " malware" : "")
+												)
+													.toLowerCase()
+													.includes(
+														alertQuery.toLowerCase(),
+													),
+											)
+											.map((alert) => (
+												<a
+													key={alert.number}
+													href={alert.url}
+													target="_blank"
+													rel="noreferrer"
+													className="sc-panel flex items-start gap-2 rounded-xl border p-3 text-xs hover:opacity-80"
+												>
+													<Badge variant="custom" className={alert.malware ? variants.critical : variants[alert.severity]}>{alert.malware ? "Malware" : alert.severity}</Badge>
+													<span className="min-w-0 flex-1">
+														<strong className="block text-(--sc-text)">
+															{alert.packageName}
+														</strong>
+														<span className="text-(--sc-muted)">
+															{alert.summary}
+														</span>
+													</span>
+													<ArrowUpRight className="size-3 shrink-0" />
+												</a>
+											))}
+										{insight?.allAlerts?.length === 0 && (
+											<p className="text-xs text-(--sc-muted)">
+												Nenhum alerta aberto nesta
+												consulta.
+											</p>
+										)}
+									</div>
+									{insight?.errors.map((message) => (
+										<p
+											className="sc-warning text-xs"
+											key={message}
+										>
+											{message}
+										</p>
+									))}
+									<div className="border-t border-(--sc-border) pt-3 text-xs text-(--sc-muted)">
+										<p>
+											Último commit:{" "}
+											{insight?.latestCommitMessage ??
+												"Não disponível"}
+										</p>
+										<p className="mt-1">
+											Última leitura do SBOM:{" "}
+											{humanDate(scan?.scannedAt)}
+										</p>
+										{insight?.workflow.url && (
+											<a
+												href={insight.workflow.url}
+												target="_blank"
+												rel="noreferrer"
+												className="mt-2 inline-flex items-center gap-1 underline"
+											>
+												Ver workflow{" "}
+												<ArrowUpRight className="size-3" />
+											</a>
+										)}
+									</div>
+								</div>
+							</section>
 							<section className="space-y-3">
 								<div className="flex flex-wrap items-center justify-between gap-2">
 									<h3 className="text-xs font-semibold">
@@ -1448,101 +1544,7 @@ function Row({
 										do Dependabot.
 									</p>
 								</div>
-								<h3 className="mb-3 text-xs font-semibold">
-									Vulnerabilidades do Dependabot e atividade
-								</h3>
-								<div className="space-y-2">
-									<div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-										<p className="text-xs text-(--sc-muted)">
-											Todos os alertas abertos:{" "}
-											{insight?.alerts ?? "N/D"}
-											{insight?.truncatedAlerts
-												? " (parcial após 20 páginas)"
-												: ""}
-										</p>
-										<Input
-											aria-label="Filtrar vulnerabilidades"
-											placeholder="Filtrar por pacote ou descrição"
-											className="h-8 w-full max-w-xs text-xs"
-											value={alertQuery}
-											onChange={(event) =>
-												setAlertQuery(
-													event.target.value,
-												)
-											}
-										/>
-									</div>
-									<div className="max-h-[420px] space-y-2 overflow-y-auto pr-1">
-										{insight?.allAlerts
-											?.filter((alert) =>
-												(
-													alert.packageName +
-													" " +
-													alert.summary
-												)
-													.toLowerCase()
-													.includes(
-														alertQuery.toLowerCase(),
-													),
-											)
-											.map((alert) => (
-												<a
-													key={alert.number}
-													href={alert.url}
-													target="_blank"
-													rel="noreferrer"
-													className="sc-panel flex items-start gap-2 rounded-xl border p-3 text-xs hover:opacity-80"
-												>
-													<Badge variant="custom" className={variants[alert.severity]}>{alert.severity}</Badge>
-													<span className="min-w-0 flex-1">
-														<strong className="block text-(--sc-text)">
-															{alert.packageName}
-														</strong>
-														<span className="text-(--sc-muted)">
-															{alert.summary}
-														</span>
-													</span>
-													<ArrowUpRight className="size-3 shrink-0" />
-												</a>
-											))}
-										{insight?.allAlerts?.length === 0 && (
-											<p className="text-xs text-(--sc-muted)">
-												Nenhum alerta aberto nesta
-												consulta.
-											</p>
-										)}
-									</div>
-									{insight?.errors.map((message) => (
-										<p
-											className="sc-warning text-xs"
-											key={message}
-										>
-											{message}
-										</p>
-									))}
-									<div className="border-t border-(--sc-border) pt-3 text-xs text-(--sc-muted)">
-										<p>
-											Último commit:{" "}
-											{insight?.latestCommitMessage ??
-												"Não disponível"}
-										</p>
-										<p className="mt-1">
-											Última leitura do SBOM:{" "}
-											{humanDate(scan?.scannedAt)}
-										</p>
-										{insight?.workflow.url && (
-											<a
-												href={insight.workflow.url}
-												target="_blank"
-												rel="noreferrer"
-												className="mt-2 inline-flex items-center gap-1 underline"
-											>
-												Ver workflow{" "}
-												<ArrowUpRight className="size-3" />
-											</a>
-										)}
-									</div>
-								</div>
+								
 							</section>
 						</div>
 					</td>

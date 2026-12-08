@@ -1,59 +1,58 @@
 {
-  "name": "sitecare",
-  "version": "0.1.0",
-  "description": "Monitoramento privado de repositórios GitHub",
-  "private": true,
-  "engines": {
-    "node": ">=20.9.0"
-  },
-  "cloudflare": {
-    "label": "SiteCare",
-    "products": [
-      "Workers"
-    ],
-    "categories": [],
-    "publish": false
-  },
-  "scripts": {
-    "dev": "next dev",
-    "build": "next build",
-    "start": "next start",
-    "lint": "eslint .",
-    "typecheck": "tsc --noEmit",
-    "check": "npm run lint && npm run typecheck && npm run test && npm run build",
-    "cf-typegen": "wrangler types --env-interface CloudflareEnv env.d.ts",
-    "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
-    "deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
-    "test": "node --experimental-strip-types --test src/lib/*.test.ts"
-  },
-  "dependencies": {
-    "@opennextjs/cloudflare": "^1.20.14",
-    "lucide-react": "^0.468.0",
-    "next": "^16.4.3",
-    "react": "19.2.1",
-    "react-dom": "19.2.1"
-  },
-  "devDependencies": {
-    "@eslint/eslintrc": "3",
-    "@tailwindcss/postcss": "4.3.3",
-    "@types/node": "24.10.1",
-    "@types/react": "19.2.7",
-    "@types/react-dom": "19.2.3",
-    "eslint": "9.39.2",
-    "eslint-config-next": "^16.4.4",
-    "tailwindcss": "4.3.3",
-    "typescript": "5.9.3",
-    "wrangler": "^4.156.1"
-  },
-  "overrides": {
-    "@node-minify/core": {
-      "glob": "^10.5.0"
-    }
-  },
-  "allowScripts": {
-    "sharp@0.34.5": true,
-    "unrs-resolver@1.12.2": true,
-    "esbuild@0.28.2": true,
-    "workerd@1.20261101.1": true
-  }
+	"name": "sitecare",
+	"version": "0.1.0",
+	"description": "Monitoramento privado de repositórios GitHub",
+	"private": true,
+	"cloudflare": {
+		"label": "SiteCare",
+		"products": [
+			"Workers"
+		],
+		"categories": [],
+		"publish": false
+	},
+	"scripts": {
+		"dev": "next dev",
+		"build": "next build",
+		"start": "next start",
+		"lint": "eslint .",
+		"typecheck": "tsc --noEmit",
+		"check": "npm run lint && npm run typecheck && npm run test && npm run build",
+		"cf-typegen": "wrangler types --env-interface CloudflareEnv env.d.ts",
+		"preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
+		"deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
+		"test": "node --experimental-strip-types --test src/lib/*.test.ts"
+	},
+	"dependencies": {
+		"@opennextjs/cloudflare": "^1.20.14",
+		"lucide-react": "^0.468.0",
+		"next": "^16.4.3",
+		"react": "19.2.1",
+		"react-dom": "19.2.1"
+	},
+	"devDependencies": {
+		"@eslint/eslintrc": "3",
+		"@tailwindcss/postcss": "4.3.3",
+		"@types/node": "24.10.1",
+		"@types/react": "19.2.7",
+		"@types/react-dom": "19.2.3",
+		"eslint": "9.39.2",
+		"eslint-config-next": "^16.4.4",
+		"tailwindcss": "4.3.3",
+		"typescript": "5.9.3",
+		"wrangler": "^4.156.1"
+	},
+	"overrides": {
+		"@node-minify/core": {
+			"glob": "^10.5.0"
+		},
+		"@node-minify/terser": {
+			"terser": "^5.51.4"
+		}
+	},
+	"allowScripts": {
+		"unrs-resolver@1.12.2": true,
+		"esbuild@0.28.2": true,
+		"workerd@1.20261203.1": true
+	}
 }
